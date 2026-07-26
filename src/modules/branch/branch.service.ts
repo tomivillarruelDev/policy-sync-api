@@ -15,6 +15,7 @@ import { BranchDto } from './dto/branch.dto';
 import { CreateBranchDto } from './dto/create-branch.dto';
 import { UpdateBranchDto } from './dto/update-branch.dto';
 import { Insurer } from '../insurer/entities/insurer.entity';
+import { RiskType } from './enums/risk-type.enum';
 
 @Injectable()
 export class BranchService extends BaseService<Branch, BranchDto> {
@@ -46,6 +47,7 @@ export class BranchService extends BaseService<Branch, BranchDto> {
 
             const entity = branchRepo.create({
                 ...branchData,
+                riskType: branchData.riskType || RiskType.OTHER,
                 code,
                 insurer: { id: insurerId } as Insurer,
             });

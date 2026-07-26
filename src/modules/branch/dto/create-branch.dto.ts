@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsUUID, IsEnum } from 'class-validator';
+import { IsNotEmpty, IsString, IsUUID, IsEnum, IsOptional } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { ToUpperCase, Trim } from '../../../common/transformers/text.transformers';
 import { RiskType } from '../enums/risk-type.enum';
@@ -18,7 +18,7 @@ export class CreateBranchDto {
     @Transform(ToUpperCase)
     code: string;
 
-    @IsNotEmpty()
+    @IsOptional()
     @IsEnum(RiskType)
-    riskType: RiskType;
+    riskType?: RiskType;
 }

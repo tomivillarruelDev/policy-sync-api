@@ -104,7 +104,7 @@ export class PlanService extends BaseService<Plan, PlanDto> {
 
       if (!plan) throw new NotFoundException(`Plan with id ${id} not found`);
 
-      const { productId, code: _ignoredCode, ...toUpdate } = updatePlanDto;
+      const { productId, code: _ignoredCode, deductibleOne, deductibleTwo, ...toUpdate } = updatePlanDto;
 
       Object.keys(toUpdate).forEach(
         (key) => toUpdate[key] === undefined && delete toUpdate[key],
@@ -112,9 +112,17 @@ export class PlanService extends BaseService<Plan, PlanDto> {
 
       Object.assign(plan, toUpdate);
 
+      if (deductibleOne !== undefined) {
+        plan.deductibleOne = Number(deductibleOne);
+      }
+      if (deductibleTwo !== undefined) {
+        plan.deductibleTwo = Number(deductibleTwo);
+      }
 
       if (productId) {
-        plan.product = { id: productId } as Product;
+        const product = await qr.manager.getRepository(Product).findOne({ where: { id: productId } });
+        if (!product) throw new NotFoundException(`Product with id ${productId} not found`);
+        plan.product = product;
       }
 
       await planRepo.save(plan);

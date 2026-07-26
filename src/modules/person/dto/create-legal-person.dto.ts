@@ -23,6 +23,6 @@ export class CreateLegalPersonDto extends CreatePersonDto {
   socialReason?: string | null;
 
   @IsOptional()
-  @IsUrl()
+  @IsUrl({ require_protocol: false })
   website?: string | null;
 }

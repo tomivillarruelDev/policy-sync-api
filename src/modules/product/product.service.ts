@@ -104,7 +104,7 @@ export class ProductService extends BaseService<Product, ProductDto> {
       if (!product)
         throw new NotFoundException(`Product with id ${id} not found`);
 
-      const { insurerId, branchId, code: _ignoredCode, ...productData } = updateProductDto;
+      const { insurerId, branchId, code: _ignoredCode, insuredAmount, ...productData } = updateProductDto;
 
       Object.keys(productData).forEach(
         (key) => productData[key] === undefined && delete productData[key],
@@ -112,11 +112,19 @@ export class ProductService extends BaseService<Product, ProductDto> {
 
       Object.assign(product, productData);
 
+      if (insuredAmount !== undefined) {
+        product.insuredAmount = Number(insuredAmount);
+      }
+
       if (insurerId) {
-        product.insurer = { id: insurerId } as Insurer;
+        const insurer = await qr.manager.getRepository(Insurer).findOne({ where: { id: insurerId } });
+        if (!insurer) throw new NotFoundException(`Insurer with id ${insurerId} not found`);
+        product.insurer = insurer;
       }
       if (branchId) {
-        product.branch = { id: branchId } as Branch;
+        const branch = await qr.manager.getRepository(Branch).findOne({ where: { id: branchId } });
+        if (!branch) throw new NotFoundException(`Branch with id ${branchId} not found`);
+        product.branch = branch;
       }
 
       await productRepo.save(product);

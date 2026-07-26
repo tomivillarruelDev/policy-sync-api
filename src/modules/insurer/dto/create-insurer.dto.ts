@@ -18,7 +18,7 @@ export class CreateInsurerDto extends CreateLegalPersonDto {
   @IsOptional()
   agencyNumber?: string | null;
 
-  @IsUrl({ require_protocol: false })
+  @IsUrl({ require_protocol: false }, { message: 'logoUrl: INVALID_URL' })
   @IsOptional()
   logoUrl?: string | null;
 }

@@ -33,25 +33,41 @@ export function handleDBErrors(error: any): never {
     // Mensajes por constraint conocidos con su targetField asociado al DTO exacto
     const constraintDefinitions: Record<string, { message: string; targetField?: string }> = {
       UQ_ident_person_type_number: {
-        message: 'The combination of person, type and identification number already exists.',
+        message: 'IDENTIFICATION_ALREADY_EXISTS',
         targetField: 'identificationValue',
       },
       UQ_ident_person_type_value: {
-        message: 'The combination of person, type and identification value already exists.',
+        message: 'IDENTIFICATION_ALREADY_EXISTS',
         targetField: 'identificationValue',
       },
       UQ_ident_type_value: {
-        message: 'An identification with this value already exists for this type.',
+        message: 'IDENTIFICATION_ALREADY_EXISTS',
         targetField: 'identificationValue',
       },
       UQ_person_email_account: {
-        message: 'This email account is already registered.',
+        message: 'EMAIL_ALREADY_EXISTS',
         targetField: 'account',
+      },
+      UQ_branches_code: {
+        message: 'CODE_ALREADY_EXISTS',
+        targetField: 'code',
+      },
+      UQ_products_code: {
+        message: 'CODE_ALREADY_EXISTS',
+        targetField: 'code',
+      },
+      UQ_plans_code: {
+        message: 'CODE_ALREADY_EXISTS',
+        targetField: 'code',
+      },
+      UQ_insurers_code: {
+        message: 'CODE_ALREADY_EXISTS',
+        targetField: 'code',
       },
     };
 
     let response: any = {
-      message: 'Duplicate record',
+      message: 'RECORD_ALREADY_EXISTS',
       code: '23505',
       constraint,
     };
@@ -86,14 +102,22 @@ export function handleDBErrors(error: any): never {
       }, {});
 
       const mainKey = keys[0];
+      let msgKey = 'RECORD_ALREADY_EXISTS';
+      if (mainKey === 'code' || mainKey.endsWith('_code') || mainKey.includes('code')) {
+        msgKey = 'CODE_ALREADY_EXISTS';
+      } else if (mainKey === 'account' || mainKey === 'email') {
+        msgKey = 'EMAIL_ALREADY_EXISTS';
+      } else if (mainKey === 'name' || mainKey.endsWith('_name')) {
+        msgKey = 'NAME_ALREADY_EXISTS';
+      }
+
+      const targetField = mainKey.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+
       response = {
         ...response,
-        message:
-          keys.length > 1
-            ? `Duplicate values in fields: ${keys.join(', ')}`
-            : `Duplicate value in field '${mainKey}'`,
+        message: msgKey,
         fields,
-        targetField: mainKey,
+        targetField,
       };
     }
 

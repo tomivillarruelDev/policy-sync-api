@@ -29,7 +29,7 @@ export async function validatePersonUniqueConstraints(
             if (existingEmails.length > 0) {
                 const conflict = existingEmails[0];
                 throw new ConflictException({
-                    message: `The email '${conflict.account}' is already associated with another person.`,
+                    message: 'EMAIL_ALREADY_EXISTS',
                     targetField: 'account',
                 });
             }
@@ -51,7 +51,7 @@ export async function validatePersonUniqueConstraints(
 
             if (count > 0) {
                 throw new ConflictException({
-                    message: `The identification '${ident.value}' is already in use by another person.`,
+                    message: 'IDENTIFICATION_ALREADY_EXISTS',
                     targetField: 'identificationValue',
                 });
             }

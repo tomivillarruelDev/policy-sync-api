@@ -60,6 +60,12 @@ export class InsurerDto {
   street: string;  // De addresses[0].street
 
   @Expose()
+  address: string;  // Alias para street
+
+  @Expose()
+  streetNumber: string;
+
+  @Expose()
   city: string;  // De addresses[0].city.id
 
   @Expose()

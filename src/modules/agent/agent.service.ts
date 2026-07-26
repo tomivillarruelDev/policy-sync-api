@@ -217,6 +217,8 @@ export class AgentService extends BaseService<Agent, AgentDto> {
                 isActive: agent.isActive,
                 ...personData,
 
+                birthDate: agent.realPerson?.birthDate,
+
                 // Campos aplanados para formulario
                 account: primaryEmail?.account,
                 phone: primaryPhone?.number,

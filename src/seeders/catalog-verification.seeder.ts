@@ -665,15 +665,11 @@ export class CatalogVerificationSeeder {
     const branchRepo = this.dataSource.getRepository('Branch');
     const clientRepo = this.dataSource.getRepository('Client');
 
-    // Eliminar pólizas de prueba (cascade elimina hijos)
-    for (const policyNumber of TEST_POLICY_NUMBERS) {
-      const policy = await policyRepo.findOne({ where: { policyNumber } });
-      if (policy) await policyRepo.remove(policy);
+    // Eliminar todas las pólizas de prueba (cascade elimina hijos)
+    const existingPolicies = await policyRepo.find();
+    if (existingPolicies.length > 0) {
+      await policyRepo.remove(existingPolicies);
     }
-
-    // Eliminar la póliza vieja (migración)
-    const oldPolicy = await policyRepo.findOne({ where: { policyNumber: 'POL-2026-DEMO' } });
-    if (oldPolicy) await policyRepo.remove(oldPolicy);
 
     // Eliminar agentes de prueba
     for (const agentCode of TEST_AGENT_CODES) {

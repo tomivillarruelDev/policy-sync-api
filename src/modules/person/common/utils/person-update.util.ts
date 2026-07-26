@@ -44,10 +44,7 @@ export function updatePersonFields(
     person.addresses = updateCollection(
       person.addresses,
       dto.addresses as any[],
-
-      (existing, incoming) =>
-        existing.street?.trim().toLowerCase() === incoming.street?.trim().toLowerCase() &&
-        existing.streetNumber?.trim() === incoming.streetNumber?.trim(),
+      (_existing, _incoming) => true,
       (incoming) => createAddress(incoming, person),
       (existing, incoming) => updateAddress(existing, incoming, person),
     );

@@ -24,6 +24,9 @@ export class AgentDto {
     @Expose()
     lastName: string;
 
+    @Expose()
+    birthDate: Date;
+
 
 
     @Expose()

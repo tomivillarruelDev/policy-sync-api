@@ -245,7 +245,6 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       windowBars: p.windowBars,
       buildingFireSum: p.buildingFireSum,
       contentFireSum: p.contentFireSum,
-      theftSum: p.theftSum,
       cityId: p.city?.id || null,
       propertyTypeId: p.propertyType?.id || null,
       roofMaterialId: p.roofMaterial?.id || null,
@@ -374,7 +373,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   }
 
   private mapProperty(data: any, policyId: string) {
-    const { cityId, propertyTypeId, roofMaterialId, ...fields } = data;
+    const { cityId, propertyTypeId, roofMaterialId, stateId, countryId, state, country, ...fields } = data;
     return {
       ...fields,
       policy: this.idRef(policyId),

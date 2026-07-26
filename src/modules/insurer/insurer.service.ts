@@ -231,6 +231,8 @@ export class InsurerService extends BaseService<Insurer, InsurerDto> {
         account: primaryEmail?.account,
         phone: primaryPhone?.number,
         street: primaryAddress?.street,
+        address: primaryAddress?.street,
+        streetNumber: primaryAddress?.streetNumber,
         city: primaryAddress?.city?.id,
         state: primaryAddress?.city?.state?.id,
         country: primaryAddress?.city?.state?.country?.id,

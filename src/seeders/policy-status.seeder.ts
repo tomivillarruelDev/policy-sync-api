@@ -16,6 +16,7 @@ export class PolicyStatusSeeder {
         this.logger.log('--- Iniciando carga de estados de pólizas ---');
         const statuses = [
             { name: 'Quoted', slug: 'QUOTED', nameEs: 'Cotizada' },
+            { name: 'Pending', slug: 'PENDING', nameEs: 'Pendiente' },
             { name: 'Active', slug: 'ACTIVE', nameEs: 'Vigente' },
             { name: 'Cancelled', slug: 'CANCELLED', nameEs: 'Anulada' },
             { name: 'Expired', slug: 'EXPIRED', nameEs: 'Vencida' },

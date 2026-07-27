@@ -70,6 +70,8 @@ export const POLICY_RELATIONS = [
     'insurer.legalPerson',
 
     'plan',
+    'plan.product',
+    'plan.product.branch',
 
     // --- Previous Policy ---
     'previousPolicy',

@@ -198,17 +198,20 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       agentId: entity.agent?.id,
       insurerId: entity.insurer?.id,
       planId: entity.plan?.id,
+      productId: entity.plan?.product?.id,
       branchId: entity.plan?.product?.branch?.id,
       previousPolicyId: entity.previousPolicy?.id,
 
       // Flat Display Names
-      clientName: entity.client?.realPerson?.firstName && entity.client?.realPerson?.lastName
-        ? `${entity.client.realPerson.firstName} ${entity.client.realPerson.lastName}`
+      clientName: entity.client?.realPerson
+        ? `${entity.client.realPerson.firstName || ''} ${entity.client.realPerson.lastName || ''}`.trim() || undefined
         : undefined,
-      agentName: entity.agent?.realPerson?.firstName && entity.agent?.realPerson?.lastName
-        ? `${entity.agent.realPerson.firstName} ${entity.agent.realPerson.lastName}`
+      agentName: entity.agent?.realPerson
+        ? `${entity.agent.realPerson.firstName || ''} ${entity.agent.realPerson.lastName || ''}`.trim() || undefined
         : undefined,
       insurerName: entity.insurer?.legalPerson?.organizationName,
+      branchName: entity.plan?.product?.branch?.name,
+      productName: entity.plan?.product?.name,
       planName: entity.plan?.name,
     }, { excludeExtraneousValues: true });
 

@@ -42,6 +42,9 @@ export class PolicyDto {
     planId: string;
 
     @Expose()
+    productId: string;
+
+    @Expose()
     branchId: string;
 
     @Expose()
@@ -110,7 +113,7 @@ export class PolicyDto {
     @Expose()
     installments: any[];
 
-    // --- Flattened Client Info (for display) ---
+    // --- Flattened Display Info ---
     @Expose()
     clientName: string; // client.realPerson.firstName + lastName
 
@@ -119,6 +122,12 @@ export class PolicyDto {
 
     @Expose()
     insurerName: string;
+
+    @Expose()
+    branchName: string;
+
+    @Expose()
+    productName: string;
 
     @Expose()
     planName: string;

@@ -136,6 +136,14 @@ const SPANISH_LAST_NAMES = [
     'Herrera', 'Aguirre', 'Pereyra', 'Gutiérrez', 'Giménez', 'Molina', 'Silva', 'Castro', 'Rojas', 'Ortiz'
 ];
 
+const sanitizeEmail = (str: string): string => {
+    return str
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .toLowerCase()
+        .replace(/[^a-z0-9._-]/g, '');
+};
+
 @Injectable()
 export class SuperSeeder {
     private readonly logger = new Logger(SuperSeeder.name);
@@ -183,7 +191,10 @@ export class SuperSeeder {
         const NUM_AGENTS = 30;
         const NUM_CLIENTS = 250;
 
-        // --- 0. Executar seeders de catálogos base ---
+        // --- 0. Limpiar datos generados anteriormente ---
+        await this.cleanExistingData();
+
+        // --- Executar seeders de catálogos base ---
         await this.identificationSeeder.seed();
         await this.genderSeeder.seed();
         await this.civilStatusSeeder.seed();
@@ -316,7 +327,7 @@ export class SuperSeeder {
                 licenseNumber: `MAT-${faker.number.int({ min: 50000, max: 99999 })}`,
                 firstName,
                 lastName,
-                emails: [{ account: `${firstName.toLowerCase()}.${lastName.toLowerCase()}${m}@productor.com.ar` }],
+                emails: [{ account: `${sanitizeEmail(firstName)}.${sanitizeEmail(lastName)}${m}@productor.com.ar` }],
                 addresses: [{ street: faker.helpers.arrayElement(REAL_STREETS), streetNumber: faker.number.int({ min: 100, max: 4000 }).toString(), cityId }],
                 phoneNumbers: [{ number: `+54 9 11 ${faker.number.int({ min: 3000, max: 6999 })}-${faker.number.int({ min: 1000, max: 9999 })}` }],
                 birthDate: faker.date.birthdate({ min: 25, max: 65, mode: 'age' }),
@@ -336,7 +347,7 @@ export class SuperSeeder {
             const client = await this.clientsService.create({
                 firstName,
                 lastName,
-                emails: [{ account: `${firstName.toLowerCase()}.${lastName.toLowerCase()}${n}@gmail.com` }],
+                emails: [{ account: `${sanitizeEmail(firstName)}.${sanitizeEmail(lastName)}${n}@gmail.com` }],
                 addresses: [{ street: faker.helpers.arrayElement(REAL_STREETS), streetNumber: faker.number.int({ min: 100, max: 5000 }).toString(), cityId }],
                 phoneNumbers: [{ number: `+54 9 11 ${faker.number.int({ min: 3000, max: 6999 })}-${faker.number.int({ min: 1000, max: 9999 })}` }],
                 birthDate: faker.date.birthdate({ min: 18, max: 78, mode: 'age' }),
@@ -553,7 +564,7 @@ export class SuperSeeder {
                     policyCategoryId: selectedCategory.id,
                     clientId: client.id,
                     agentId: agent.id,
-                    insurerId: planObj.product.insurerId,
+                    insurerId: planObj.product.insurerId || planObj.product.insurer?.id || branch.insurerId,
                     planId: planObj.id,
                     issuedDate: issuedDate.toISOString(),
                     validityStart: validityStart.toISOString(),
@@ -588,5 +599,65 @@ export class SuperSeeder {
         this.logger.log('═══════════════════════════════════════════════════════════════');
         this.logger.log('  ✅ SUPER SEEDER COMPLETADO CON ÉXITO');
         this.logger.log('═══════════════════════════════════════════════════════════════');
+    }
+
+    private async cleanExistingData(): Promise<void> {
+        this.logger.log('🧹 Limpiando datos previo generados (Pólizas, Clientes, Agentes, Planes, Productos, Ramos, Aseguradoras y Personas)...');
+        try {
+            await this.dataSource.query(`
+                TRUNCATE TABLE 
+                    policy_installments,
+                    policy_insured_vehicles,
+                    policy_insured_properties,
+                    policy_dependents,
+                    policy_beneficiaries,
+                    policy_additional_coverages,
+                    policies,
+                    plans,
+                    products,
+                    branches,
+                    agents,
+                    clients,
+                    insurers,
+                    real_people,
+                    legal_people,
+                    address,
+                    email,
+                    phone_number,
+                    identification,
+                    people
+                RESTART IDENTITY CASCADE;
+            `);
+            this.logger.log('✨ Limpieza de datos previos completada exitosamente.');
+        } catch (err) {
+            this.logger.warn(`Advertencia durante TRUNCATE CASCADE: ${err.message}. Intentando borrado individual por tabla...`);
+            const tablesToClean = [
+                'policy_installments',
+                'policy_insured_vehicles',
+                'policy_insured_properties',
+                'policy_dependents',
+                'policy_beneficiaries',
+                'policy_additional_coverages',
+                'policies',
+                'plans',
+                'products',
+                'branches',
+                'agents',
+                'clients',
+                'insurers',
+                'real_people',
+                'legal_people',
+                'address',
+                'email',
+                'phone_number',
+                'identification',
+                'people',
+            ];
+            for (const table of tablesToClean) {
+                try {
+                    await this.dataSource.query(`DELETE FROM "${table}";`);
+                } catch { }
+            }
+        }
     }
 }

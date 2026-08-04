@@ -12,6 +12,7 @@ import { PolicyInsuredProperty } from './entities/policy-insured-property.entity
 import { PolicyDependent } from './entities/policy-dependent.entity';
 import { PolicyBeneficiary } from './entities/policy-beneficiary.entity';
 import { PolicyAdditionalCoverage } from './entities/policy-additional-coverage.entity';
+import { PolicyEndorsement } from './entities/policy-endorsement.entity';
 import { CreatePolicyDto } from './dto/create-policy.dto';
 import { UpdatePolicyDto } from './dto/update-policy.dto';
 import { PolicyDto } from './dto/policy.dto';
@@ -49,9 +50,10 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       // Separar campos escalares de relaciones e hijas
       const {
         vehicles, properties, dependents, beneficiaries,
-        additionalCoverages, installments,
+        additionalCoverages, installments, endorsements,
         policyStatusId, policyCategoryId, clientId,
         agentId, insurerId, planId, previousPolicyId,
+        groupId, referrerId, referrerName,
         policyNumber: _ignoredNumber,
         ...policyData
       } = createDto;
@@ -72,6 +74,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       if (beneficiaries?.length) await this.saveChildren(r.beneficiary, beneficiaries, d => this.mapBeneficiary(d, saved.id));
       if (additionalCoverages?.length) await this.saveChildren(r.coverage, additionalCoverages, d => this.mapCoverage(d, saved.id));
       if (installments?.length) await this.saveChildren(r.installment, installments, d => this.mapInstallment(d, saved.id));
+      if (endorsements?.length) await this.saveChildren(r.endorsement, endorsements, d => this.mapEndorsement(d, saved.id));
 
       await qr.commitTransaction();
       return this.findOne(saved.id);
@@ -141,9 +144,10 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       // Separar campos escalares de relaciones e hijas
       const {
         vehicles, properties, dependents, beneficiaries,
-        additionalCoverages, installments,
+        additionalCoverages, installments, endorsements,
         policyStatusId, policyCategoryId, clientId,
         agentId, insurerId, planId, previousPolicyId,
+        groupId, referrerId, referrerName,
         policyNumber: _ignoredNumber,
         ...updateData
       } = updateDto;
@@ -161,6 +165,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       await this.replaceChildren(r.beneficiary, id, beneficiaries, d => this.mapBeneficiary(d, id));
       await this.replaceChildren(r.coverage, id, additionalCoverages, d => this.mapCoverage(d, id));
       await this.replaceChildren(r.installment, id, installments, d => this.mapInstallment(d, id));
+      await this.replaceChildren(r.endorsement, id, endorsements, d => this.mapEndorsement(d, id));
 
       await qr.commitTransaction();
       return this.findOne(id);
@@ -201,6 +206,9 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       productId: entity.plan?.product?.id,
       branchId: entity.plan?.product?.branch?.id,
       previousPolicyId: entity.previousPolicy?.id,
+      groupId: entity.group?.id,
+      referrerId: entity.referrer?.id,
+      referrerName: entity.referrerName,
 
       // Flat Display Names
       clientName: entity.client?.realPerson
@@ -290,6 +298,15 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       status: i.status,
     })) as any;
 
+    dto.endorsements = (entity.endorsements || []).map(e => ({
+      id: e.id,
+      endorsementNumber: e.endorsementNumber,
+      endorsementType: e.endorsementType,
+      description: e.description,
+      effectiveDate: e.effectiveDate,
+      premiumImpact: e.premiumImpact,
+    })) as any;
+
     return dto;
   }
 
@@ -313,7 +330,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   /** Asigna relaciones FK por ID a una entidad Policy */
   private assignRelationIds(
     policy: Policy,
-    { policyStatusId, policyCategoryId, clientId, agentId, insurerId, planId, previousPolicyId }:
+    { policyStatusId, policyCategoryId, clientId, agentId, insurerId, planId, previousPolicyId, groupId, referrerId }:
       Partial<CreatePolicyDto>,
   ): void {
     if (policyStatusId) policy.policyStatus = this.idRef(policyStatusId);
@@ -323,6 +340,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
     if (insurerId) policy.insurer = this.idRef(insurerId);
     if (planId) policy.plan = this.idRef(planId);
     if (previousPolicyId) policy.previousPolicy = this.idRef(previousPolicyId);
+    if (groupId) policy.group = this.idRef(groupId);
+    if (referrerId) policy.referrer = this.idRef(referrerId);
   }
 
   /** Obtiene repositorios de entidades hijas desde un QueryRunner */
@@ -334,6 +353,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       beneficiary: qr.manager.getRepository(PolicyBeneficiary),
       coverage: qr.manager.getRepository(PolicyAdditionalCoverage),
       installment: qr.manager.getRepository(PolicyInstallment),
+      endorsement: qr.manager.getRepository(PolicyEndorsement),
     };
   }
 
@@ -411,6 +431,10 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   }
 
   private mapInstallment(data: any, policyId: string) {
+    return { ...data, policy: this.idRef(policyId) };
+  }
+
+  private mapEndorsement(data: any, policyId: string) {
     return { ...data, policy: this.idRef(policyId) };
   }
 }

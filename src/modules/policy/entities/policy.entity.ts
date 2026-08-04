@@ -20,6 +20,8 @@ import { PolicyBeneficiary } from './policy-beneficiary.entity';
 import { PolicyAdditionalCoverage } from './policy-additional-coverage.entity';
 import { PolicyInstallment } from './policy-installment.entity';
 import { BusinessType } from '../enums/business-type.enum';
+import { PolicyEndorsement } from './policy-endorsement.entity';
+import { AccountGroup } from '../../account-group/entities/account-group.entity';
 
 @Entity('policies')
 export class Policy {
@@ -45,6 +47,17 @@ export class Policy {
   @ManyToOne(() => Client, { eager: true })
   @JoinColumn({ name: 'client_id' })
   client: Client;
+
+  @ManyToOne(() => AccountGroup, { nullable: true })
+  @JoinColumn({ name: 'group_id' })
+  group: AccountGroup;
+
+  @Column({ name: 'referrer_name', nullable: true })
+  referrerName: string;
+
+  @ManyToOne(() => Client, { nullable: true })
+  @JoinColumn({ name: 'referrer_id' })
+  referrer: Client;
 
   @ManyToOne(() => Agent, { eager: true })
   @JoinColumn({ name: 'agent_id' })
@@ -125,6 +138,9 @@ export class Policy {
 
   @OneToMany(() => PolicyInstallment, (installment: PolicyInstallment) => installment.policy, { cascade: true })
   installments: PolicyInstallment[];
+
+  @OneToMany(() => PolicyEndorsement, (e) => e.policy, { cascade: true })
+  endorsements: PolicyEndorsement[];
 
   // --- Auditoría (Composición) ---
   @Column(() => AuditableEntity, { prefix: false })

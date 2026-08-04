@@ -33,6 +33,15 @@ export class PolicyDto {
     clientId: string;
 
     @Expose()
+    groupId: string;
+
+    @Expose()
+    referrerId: string;
+
+    @Expose()
+    referrerName: string;
+
+    @Expose()
     agentId: string;
 
     @Expose()
@@ -112,6 +121,9 @@ export class PolicyDto {
 
     @Expose()
     installments: any[];
+
+    @Expose()
+    endorsements: any[];
 
     // --- Flattened Display Info ---
     @Expose()

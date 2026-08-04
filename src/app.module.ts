@@ -25,6 +25,10 @@ import { SalesModule } from './modules/sales/sales.module';
 import { SettingModule } from './modules/setting/setting.module';
 import { ReportsModule } from './modules/reports/reports.module';
 
+import { AgencyModule } from './modules/agency/agency.module';
+import { AccountGroupModule } from './modules/account-group/account-group.module';
+import { ContractModule } from './modules/contract/contract.module';
+
 @Module({
   imports: [
     ConfigModule.forRoot({
@@ -65,6 +69,9 @@ import { ReportsModule } from './modules/reports/reports.module';
     SalesModule,
     SettingModule,
     ReportsModule,
+    AgencyModule,
+    AccountGroupModule,
+    ContractModule,
   ],
   controllers: [AppController],
   providers: [AppService],

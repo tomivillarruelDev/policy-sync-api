@@ -3,6 +3,7 @@ import { AuditableEntity } from 'src/common/entities/auditable.entity';
 import { Policy } from 'src/modules/policy/entities/policy.entity';
 import { Agent } from 'src/modules/agent/entities/agent.entity';
 import { Insurer } from 'src/modules/insurer/entities/insurer.entity';
+import { CommissionSettlement } from './commission-settlement.entity';
 
 @Entity('commissions')
 export class Commission {
@@ -59,6 +60,13 @@ export class Commission {
 
     @Column({ name: 'payment_date', type: 'timestamp', nullable: true })
     paymentDate: Date;
+
+    @Column({ name: 'settlement_id', type: 'uuid', nullable: true })
+    settlementId: string;
+
+    @ManyToOne(() => CommissionSettlement, (s) => s.commissions, { nullable: true })
+    @JoinColumn({ name: 'settlement_id' })
+    settlement: CommissionSettlement;
 
     @Column(() => AuditableEntity, { prefix: false })
     audit: AuditableEntity;

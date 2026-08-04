@@ -3,6 +3,8 @@ import { CommissionsService } from './commissions.service';
 import { CreateCommissionDto } from './dto/create-commission.dto';
 import { UpdateCommissionDto } from './dto/update-commission.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
+import { CreateCommissionSettlementDto } from './dto/create-commission-settlement.dto';
+import { UpdateCommissionSettlementDto } from './dto/update-commission-settlement.dto';
 
 @Controller('commission')
 export class CommissionsController {
@@ -34,5 +36,32 @@ export class CommissionsController {
     @Delete(':id')
     remove(@Param('id') id: string) {
         return this.service.remove(id);
+    }
+
+    // Settlements
+
+    @Post('settlements')
+    createSettlement(@Body() createDto: CreateCommissionSettlementDto) {
+        return this.service.createSettlement(createDto);
+    }
+
+    @Get('settlements')
+    findAllSettlements(@Query() paginationDto: PaginationDto) {
+        return this.service.findAllSettlements(paginationDto);
+    }
+
+    @Get('settlements/:id')
+    findOneSettlement(@Param('id') id: string) {
+        return this.service.findOneSettlement(id);
+    }
+
+    @Patch('settlements/:id')
+    updateSettlement(@Param('id') id: string, @Body() updateDto: UpdateCommissionSettlementDto) {
+        return this.service.updateSettlement(id, updateDto);
+    }
+
+    @Delete('settlements/:id')
+    removeSettlement(@Param('id') id: string) {
+        return this.service.removeSettlement(id);
     }
 }

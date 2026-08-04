@@ -47,6 +47,9 @@ import { IncentivesModule } from '../modules/incentives/incentives.module';
 import { QuotationsModule } from '../modules/quotations/quotations.module';
 import { SalesModule } from '../modules/sales/sales.module';
 import { SettingModule } from '../modules/setting/setting.module';
+import { AgencyModule } from '../modules/agency/agency.module';
+import { AccountGroupModule } from '../modules/account-group/account-group.module';
+import { ContractModule } from '../modules/contract/contract.module';
 
 @Module({
   imports: [
@@ -82,6 +85,9 @@ import { SettingModule } from '../modules/setting/setting.module';
     QuotationsModule,
     SalesModule,
     SettingModule,
+    AgencyModule,
+    AccountGroupModule,
+    ContractModule,
   ],
   providers: [
     LocationSeeder,

@@ -32,6 +32,10 @@ import { QuotationsService } from '../modules/quotations/quotations.service';
 import { SalesService } from '../modules/sales/sales.service';
 import { SettingService } from '../modules/setting/setting.service';
 
+import { AgencyService } from '../modules/agency/agency.service';
+import { AccountGroupService } from '../modules/account-group/account-group.service';
+import { ContractService } from '../modules/contract/contract.service';
+
 import { IdentificationSeeder } from './identification.seeder';
 import { GenderSeeder } from './gender.seeder';
 import { CivilStatusSeeder } from './civil-status.seeder';
@@ -172,6 +176,9 @@ export class SuperSeeder {
         private readonly quotationsService: QuotationsService,
         private readonly salesService: SalesService,
         private readonly settingService: SettingService,
+        private readonly agencyService: AgencyService,
+        private readonly accountGroupService: AccountGroupService,
+        private readonly contractService: ContractService,
         private readonly dataSource: DataSource,
         @InjectRepository(IdentificationType)
         private readonly identificationTypeRepo: Repository<IdentificationType>,
@@ -330,6 +337,37 @@ export class SuperSeeder {
             }
         }
 
+        // 4.5 AGENCIAS Y CUENTAS / GRUPOS DE CLIENTES
+        this.logger.log(`🏢 Creando Agencias y Cuentas/Grupos...`);
+        const realAgenciesData = [
+            { code: 'AGE-001', name: 'Agencia Central Buenos Aires', licenseNumber: 'AG-1001' },
+            { code: 'AGE-002', name: 'Agencia Córdoba Norte', licenseNumber: 'AG-1002' },
+            { code: 'AGE-003', name: 'Agencia Rosario Litoral', licenseNumber: 'AG-1003' },
+            { code: 'AGE-004', name: 'Agencia Mendoza Cuyo', licenseNumber: 'AG-1004' },
+        ];
+        const agencies: any[] = [];
+        for (const ag of realAgenciesData) {
+            try {
+                const agency = await this.agencyService.create(ag);
+                agencies.push(agency);
+            } catch (e) { }
+        }
+
+        const realGroupsData = [
+            { code: 'GRP-TECH', name: 'Grupo Corporativo Tech & Solutions', description: 'Pólizas colectivas de empleados de tecnología' },
+            { code: 'GRP-LOG', name: 'Grupo Logística y Transporte del Plata', description: 'Flotas comerciales e infraestructura' },
+            { code: 'GRP-MED', name: 'Grupo Red Médica Integral', description: 'Seguros colectivos de salud y responsabilidad civil' },
+            { code: 'GRP-FIN', name: 'Grupo Finanzas & Servicios S.A.', description: 'Cartera VIP de seguros patrimoniales' },
+            { code: 'GRP-FRANQ', name: 'Grupo Franquicias Gastronómicas', description: 'Combinados familiares y PyME' },
+        ];
+        const accountGroups: any[] = [];
+        for (const grp of realGroupsData) {
+            try {
+                const group = await this.accountGroupService.create(grp);
+                accountGroups.push(group);
+            } catch (e) { }
+        }
+
         // 5. AGENTES REALES
         this.logger.log(`🧑‍💼 [5/7] Generando ${NUM_AGENTS} Agentes de Seguros...`);
         const agents: any[] = [];
@@ -337,6 +375,7 @@ export class SuperSeeder {
             const firstName = faker.helpers.arrayElement(SPANISH_FIRST_NAMES);
             const lastName = faker.helpers.arrayElement(SPANISH_LAST_NAMES);
             const agentCode = `AGT-${1000 + m}`;
+            const selectedAgency = faker.helpers.arrayElement(agencies);
             const agent = await this.agentService.create({
                 agentCode,
                 licenseNumber: `MAT-${faker.number.int({ min: 50000, max: 99999 })}`,
@@ -348,8 +387,26 @@ export class SuperSeeder {
                 birthDate: faker.date.birthdate({ min: 25, max: 65, mode: 'age' }),
                 genderId: faker.helpers.arrayElement(genders)?.id,
                 identifications: dniType ? [{ typeId: dniType.id, value: faker.number.int({ min: 20000000, max: 45000000 }).toString() }] : [],
-            } as CreateAgentDto);
+                agencyId: selectedAgency?.id,
+            } as any);
             agents.push(agent);
+
+            if (insurers.length > 0) {
+                const insurer = faker.helpers.arrayElement(insurers);
+                try {
+                    await this.contractService.create({
+                        contractNumber: `CTR-${agentCode}`,
+                        agentId: agent.id,
+                        agencyId: selectedAgency?.id,
+                        insurerId: insurer.id,
+                        startDate: new Date('2024-01-01'),
+                        levels: [
+                            { levelName: 'Nivel Senior Productor', commissionPercentage: 15 },
+                            { levelName: 'Nivel Junior Asistente', commissionPercentage: 8 },
+                        ],
+                    } as any);
+                } catch (e) { }
+            }
         }
 
         // 6. CLIENTES REALES
@@ -564,6 +621,10 @@ export class SuperSeeder {
 
             try {
                 const insurerId = planObj.product.insurerId || planObj.product.insurer?.id || branch.insurerId;
+                const selectedGroup = Math.random() < 0.3 ? faker.helpers.arrayElement(accountGroups) : undefined;
+                const selectedReferrer = Math.random() < 0.2 ? faker.helpers.arrayElement(clients) : undefined;
+                const referrerName = selectedReferrer ? undefined : (Math.random() < 0.15 ? `${faker.person.firstName()} ${faker.person.lastName()}` : undefined);
+
                 const createdPolicy = await this.policyService.create({
                     policyNumber: `POL-${issuedDate.getFullYear()}-${faker.string.alphanumeric(8).toUpperCase()}`,
                     businessType: businessType,
@@ -573,6 +634,9 @@ export class SuperSeeder {
                     agentId: agent.id,
                     insurerId: insurerId,
                     planId: planObj.id,
+                    groupId: selectedGroup?.id,
+                    referrerId: selectedReferrer?.id,
+                    referrerName: referrerName,
                     issuedDate: issuedDate.toISOString(),
                     validityStart: validityStart.toISOString(),
                     validityEnd: validityEnd.toISOString(),
@@ -591,7 +655,21 @@ export class SuperSeeder {
                     dependents,
                     beneficiaries,
                     installments,
-                });
+                } as any);
+
+                if (createdPolicy && Math.random() < 0.15) {
+                    try {
+                        const endorsementRepo = this.dataSource.getRepository('PolicyEndorsement');
+                        await endorsementRepo.save({
+                            endorsementNumber: `END-${faker.string.numeric(6)}`,
+                            policyId: createdPolicy.id,
+                            endorsementType: faker.helpers.arrayElement(['MODIFICATION', 'INCLUSION', 'EXCLUSION', 'RENEWAL']),
+                            description: 'Endoso de actualización de condiciones generales y ajuste de prima.',
+                            effectiveDate: new Date(),
+                            premiumImpact: faker.number.int({ min: 50, max: 300 }),
+                        });
+                    } catch (e) { }
+                }
                 createdPolicies++;
                 createdPolicyEntities.push({ policy: createdPolicy, client, agent, insurerId, branch, totalPremium, commissionPercentage, issuedDate, installments });
 
@@ -621,6 +699,38 @@ export class SuperSeeder {
                     dueDate: item.issuedDate,
                 });
             } catch (e) {}
+        }
+
+        // 8.1b Liquidaciones de Comisiones (Settlements)
+        try {
+            this.logger.log('💰 Generando Liquidaciones de Comisiones (Settlements)...');
+            const settlementRepo = this.dataSource.getRepository('CommissionSettlement');
+            const commRepo = this.dataSource.getRepository('Commission');
+            const allComms = await commRepo.find();
+            if (allComms.length > 0) {
+                for (let s = 0; s < 8; s++) {
+                    const insurer = faker.helpers.arrayElement(insurers);
+                    const agent = faker.helpers.arrayElement(agents);
+                    const subset = allComms.slice(s * 10, (s + 1) * 10);
+                    if (subset.length > 0) {
+                        const totalAmount = subset.reduce((acc, c: any) => acc + Number(c.commissionAmount || 0), 0);
+                        const settlement = await settlementRepo.save({
+                            settlementNumber: `LIQ-2026-${100 + s}`,
+                            settlementDate: new Date(),
+                            insurerId: insurer.id,
+                            agentId: agent.id,
+                            totalAmount,
+                            status: faker.helpers.arrayElement(['DRAFT', 'APPROVED', 'PAID']),
+                            notes: `Liquidación mensual de comisiones correspondiente a pólizas emitidas.`,
+                        });
+                        for (const c of subset) {
+                            await commRepo.update(c.id, { settlementId: settlement.id, status: 'LIQUIDADO' });
+                        }
+                    }
+                }
+            }
+        } catch (e) {
+            this.logger.error('Error creando liquidaciones de comisiones: ', e.message);
         }
 
         // 8.2 Siniestros (en ~15% de las pólizas)
@@ -797,6 +907,7 @@ export class SuperSeeder {
                 TRUNCATE TABLE 
                     claims,
                     commissions,
+                    commission_settlements,
                     cash_flows,
                     sales,
                     quotations,
@@ -808,11 +919,16 @@ export class SuperSeeder {
                     policy_dependents,
                     policy_beneficiaries,
                     policy_additional_coverages,
+                    policy_endorsements,
                     policies,
                     plans,
                     products,
                     branches,
+                    contract_levels,
+                    agent_contracts,
                     agents,
+                    agencies,
+                    account_groups,
                     clients,
                     insurers,
                     real_people,
@@ -830,6 +946,7 @@ export class SuperSeeder {
             const tablesToClean = [
                 'claims',
                 'commissions',
+                'commission_settlements',
                 'cash_flows',
                 'sales',
                 'quotations',
@@ -841,11 +958,16 @@ export class SuperSeeder {
                 'policy_dependents',
                 'policy_beneficiaries',
                 'policy_additional_coverages',
+                'policy_endorsements',
                 'policies',
                 'plans',
                 'products',
                 'branches',
+                'contract_levels',
+                'agent_contracts',
                 'agents',
+                'agencies',
+                'account_groups',
                 'clients',
                 'insurers',
                 'real_people',

@@ -12,13 +12,19 @@ import { Commission } from './entities/commission.entity';
 import { CommissionDto } from './dto/commission.dto';
 import { CreateCommissionDto } from './dto/create-commission.dto';
 import { UpdateCommissionDto } from './dto/update-commission.dto';
-import { COMMISSION_RELATIONS } from './constants/relations.constant';
+import { CommissionSettlement } from './entities/commission-settlement.entity';
+import { CommissionSettlementDto } from './dto/commission-settlement.dto';
+import { CreateCommissionSettlementDto } from './dto/create-commission-settlement.dto';
+import { UpdateCommissionSettlementDto } from './dto/update-commission-settlement.dto';
+import { COMMISSION_RELATIONS, COMMISSION_SETTLEMENT_RELATIONS } from './constants/relations.constant';
 
 @Injectable()
 export class CommissionsService extends BaseService<Commission, CommissionDto> {
     constructor(
         @InjectRepository(Commission)
         private readonly commissionsRepository: Repository<Commission>,
+        @InjectRepository(CommissionSettlement)
+        private readonly settlementsRepository: Repository<CommissionSettlement>,
         private readonly dataSource: DataSource,
     ) {
         super(commissionsRepository);
@@ -122,5 +128,97 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
             insurerName: insurerCalculated,
             policyNumber: policyCalculated,
         }, { excludeExtraneousValues: true });
+    }
+
+    // Settlements
+
+    async createSettlement(createDto: CreateCommissionSettlementDto): Promise<CommissionSettlementDto> {
+        const qr = this.dataSource.createQueryRunner();
+        await qr.connect();
+        await qr.startTransaction();
+
+        let savedId: string;
+        try {
+            const repo = qr.manager.getRepository(CommissionSettlement);
+            const settlementNumber = createDto.settlementNumber || `SET-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+            const entity = repo.create({
+                ...createDto,
+                settlementNumber,
+            });
+
+            const saved = await repo.save(entity);
+            await qr.commitTransaction();
+            savedId = saved.id;
+        } catch (error) {
+            await qr.rollbackTransaction();
+            handleDBErrors(error);
+        } finally {
+            await qr.release();
+        }
+        return this.findOneSettlement(savedId);
+    }
+
+    async findAllSettlements(paginationDto: PaginationDto): Promise<PaginatedResult<CommissionSettlementDto> | CommissionSettlementDto[]> {
+        if (paginationDto.page || paginationDto.limit) {
+            const limit = paginationDto.limit || 10;
+            const page = paginationDto.page || 1;
+            const skip = (page - 1) * limit;
+            
+            const [data, total] = await this.settlementsRepository.findAndCount({
+                relations: COMMISSION_SETTLEMENT_RELATIONS,
+                skip,
+                take: limit,
+            });
+            
+            return {
+                data: data.map(item => this.toSettlementDto(item)),
+                meta: {
+                    total,
+                    page,
+                    limit,
+                    totalPages: Math.ceil(total / limit),
+                    hasPreviousPage: page > 1,
+                    hasNextPage: page < Math.ceil(total / limit),
+                },
+            };
+        }
+        
+        const entities = await this.settlementsRepository.find({
+            relations: COMMISSION_SETTLEMENT_RELATIONS,
+        });
+        return entities.map(item => this.toSettlementDto(item));
+    }
+
+    async findOneSettlement(id: string): Promise<CommissionSettlementDto> {
+        const entity = await this.settlementsRepository.findOne({
+            where: { id },
+            relations: COMMISSION_SETTLEMENT_RELATIONS,
+        });
+        if (!entity) throw new NotFoundException(`CommissionSettlement with id ${id} not found`);
+        return this.toSettlementDto(entity);
+    }
+
+    async updateSettlement(id: string, updateDto: UpdateCommissionSettlementDto): Promise<CommissionSettlementDto> {
+        const entity = await this.settlementsRepository.findOne({ where: { id } });
+        if (!entity) throw new NotFoundException(`CommissionSettlement with id ${id} not found`);
+
+        Object.assign(entity, updateDto);
+        try {
+            await this.settlementsRepository.save(entity);
+        } catch (error) {
+            handleDBErrors(error);
+        }
+        return this.findOneSettlement(id);
+    }
+    
+    async removeSettlement(id: string): Promise<void> {
+        const entity = await this.settlementsRepository.findOne({ where: { id } });
+        if (!entity) throw new NotFoundException(`CommissionSettlement with id ${id} not found`);
+        await this.settlementsRepository.remove(entity);
+    }
+
+    private toSettlementDto(entity: CommissionSettlement): CommissionSettlementDto {
+        return plainToInstance(CommissionSettlementDto, entity, { excludeExtraneousValues: true });
     }
 }

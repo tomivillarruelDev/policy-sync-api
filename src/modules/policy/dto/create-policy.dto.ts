@@ -1,6 +1,7 @@
 import { IsNotEmpty, IsString, IsNumber, IsOptional, IsUUID, IsEnum, IsArray, ValidateNested, IsDateString, Min, IsBoolean } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BusinessType } from '../enums/business-type.enum';
+import { CreatePolicyEndorsementDto } from './create-policy-endorsement.dto';
 
 export class CreatePolicyInstallmentDto {
   @IsNumber()
@@ -206,6 +207,18 @@ export class CreatePolicyDto {
   @IsUUID()
   clientId: string;
 
+  @IsOptional()
+  @IsUUID()
+  groupId?: string;
+
+  @IsOptional()
+  @IsString()
+  referrerName?: string;
+
+  @IsOptional()
+  @IsUUID()
+  referrerId?: string;
+
   @IsUUID()
   agentId: string;
 
@@ -313,4 +326,10 @@ export class CreatePolicyDto {
   @ValidateNested({ each: true })
   @Type(() => CreatePolicyInstallmentDto)
   installments?: CreatePolicyInstallmentDto[];
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CreatePolicyEndorsementDto)
+  endorsements?: CreatePolicyEndorsementDto[];
 }

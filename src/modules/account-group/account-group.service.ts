@@ -1,0 +1,36 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import { AccountGroup } from './entities/account-group.entity';
+import { CreateAccountGroupDto } from './dto/create-account-group.dto';
+import { UpdateAccountGroupDto } from './dto/update-account-group.dto';
+
+@Injectable()
+export class AccountGroupService {
+  constructor(
+    @InjectRepository(AccountGroup)
+    private readonly accountGroupRepository: Repository<AccountGroup>,
+  ) {}
+
+  create(createAccountGroupDto: CreateAccountGroupDto) {
+    const accountGroup = this.accountGroupRepository.create(createAccountGroupDto);
+    return this.accountGroupRepository.save(accountGroup);
+  }
+
+  findAll() {
+    return this.accountGroupRepository.find();
+  }
+
+  findOne(id: string) {
+    return this.accountGroupRepository.findOne({ where: { id } });
+  }
+
+  async update(id: string, updateAccountGroupDto: UpdateAccountGroupDto) {
+    await this.accountGroupRepository.update(id, updateAccountGroupDto);
+    return this.findOne(id);
+  }
+
+  remove(id: string) {
+    return this.accountGroupRepository.delete(id);
+  }
+}

@@ -102,4 +102,9 @@ export const POLICY_RELATIONS = [
     'additionalCoverages',
 
     'installments',
+    'endorsements',
+    'group',
+    'referrer',
+    'referrer.realPerson',
+    'referrer.realPerson.person',
 ];

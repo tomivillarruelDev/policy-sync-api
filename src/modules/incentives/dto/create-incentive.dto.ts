@@ -1,14 +1,21 @@
-import { IsString, IsOptional, IsNumber, IsDate } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateIncentiveDto {
     @IsString()
     title: string;
 
+    @IsOptional()
     @IsString()
-    description: string;
+    description?: string;
 
+    @IsOptional()
+    @IsUUID()
+    agentId?: string;
+
+    @IsOptional()
     @IsString()
-    agentName: string;
+    agentName?: string;
 
     @IsNumber()
     targetAmount: number;
@@ -21,11 +28,14 @@ export class CreateIncentiveDto {
     rewardAmount: number;
 
     @IsDate()
+    @Type(() => Date)
     startDate: Date;
 
     @IsDate()
+    @Type(() => Date)
     endDate: Date;
 
+    @IsOptional()
     @IsString()
-    status: string;
+    status?: string;
 }

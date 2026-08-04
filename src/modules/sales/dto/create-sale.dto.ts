@@ -1,28 +1,61 @@
-import { IsString, IsOptional, IsNumber, IsDate } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateSaleDto {
+    @IsOptional()
     @IsString()
-    saleCode: string;
+    saleCode?: string;
 
+    @IsOptional()
+    @IsUUID()
+    clientId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    agentId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    branchId?: string;
+
+    @IsOptional()
     @IsString()
-    clientName: string;
+    clientName?: string;
 
+    @IsOptional()
     @IsString()
-    agentName: string;
+    agentName?: string;
 
+    @IsOptional()
     @IsString()
-    branchName: string;
+    branchName?: string;
 
+    @IsOptional()
     @IsNumber()
-    estimatedValue: number;
+    estimatedValue?: number;
 
+    @IsOptional()
     @IsString()
-    stage: string;
+    stage?: string;
 
+    @IsOptional()
     @IsNumber()
-    probability: number;
+    probability?: number;
 
     @IsOptional()
     @IsDate()
+    @Type(() => Date)
     closingDate?: Date;
+
+    @IsOptional()
+    @IsString()
+    source?: string;
+
+    @IsOptional()
+    @IsString()
+    phone?: string;
+
+    @IsOptional()
+    @IsString()
+    email?: string;
 }

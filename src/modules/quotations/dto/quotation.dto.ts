@@ -8,13 +8,25 @@ export class QuotationDto {
     quotationNumber: string;
 
     @Expose()
+    clientId: string;
+
+    @Expose()
     clientName: string;
+
+    @Expose()
+    insurerId: string;
 
     @Expose()
     insurerName: string;
 
     @Expose()
+    branchId: string;
+
+    @Expose()
     branchName: string;
+
+    @Expose()
+    productId: string;
 
     @Expose()
     productName: string;

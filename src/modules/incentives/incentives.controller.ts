@@ -1,7 +1,8 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query } from '@nestjs/common';
 import { IncentivesService } from './incentives.service';
 import { CreateIncentiveDto } from './dto/create-incentive.dto';
 import { UpdateIncentiveDto } from './dto/update-incentive.dto';
+import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
 @Controller('incentives')
 export class IncentivesController {
@@ -13,7 +14,10 @@ export class IncentivesController {
     }
 
     @Get()
-    findAll() {
+    findAll(@Query() paginationDto: PaginationDto) {
+        if (paginationDto.page || paginationDto.limit) {
+            return this.service.findAllPaginated(paginationDto);
+        }
         return this.service.findAll();
     }
 

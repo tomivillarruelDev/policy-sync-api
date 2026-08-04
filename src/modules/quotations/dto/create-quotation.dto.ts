@@ -1,29 +1,53 @@
-import { IsString, IsOptional, IsNumber, IsDate } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateQuotationDto {
+    @IsOptional()
     @IsString()
-    quotationNumber: string;
+    quotationNumber?: string;
 
-    @IsString()
-    clientName: string;
+    @IsOptional()
+    @IsUUID()
+    clientId?: string;
 
-    @IsString()
-    insurerName: string;
+    @IsOptional()
+    @IsUUID()
+    insurerId?: string;
 
-    @IsString()
-    branchName: string;
+    @IsOptional()
+    @IsUUID()
+    branchId?: string;
 
+    @IsOptional()
+    @IsUUID()
+    productId?: string;
+
+    @IsOptional()
     @IsString()
-    productName: string;
+    clientName?: string;
+
+    @IsOptional()
+    @IsString()
+    insurerName?: string;
+
+    @IsOptional()
+    @IsString()
+    branchName?: string;
+
+    @IsOptional()
+    @IsString()
+    productName?: string;
 
     @IsNumber()
     estimatedPremium: number;
 
     @IsDate()
+    @Type(() => Date)
     validUntil: Date;
 
+    @IsOptional()
     @IsString()
-    status: string;
+    status?: string;
 
     @IsOptional()
     @IsString()

@@ -1,5 +1,6 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
 import { AuditableEntity } from 'src/common/entities/auditable.entity';
+import { Agent } from 'src/modules/agent/entities/agent.entity';
 
 @Entity('incentives')
 export class Incentive {
@@ -9,10 +10,17 @@ export class Incentive {
     @Column({ name: 'title' })
     title: string;
 
-    @Column({ name: 'description', type: 'text' })
+    @Column({ name: 'description', type: 'text', nullable: true })
     description: string;
 
-    @Column({ name: 'agent_name' })
+    @Column({ name: 'agent_id', type: 'uuid', nullable: true })
+    agentId: string;
+
+    @ManyToOne(() => Agent, { nullable: true, onDelete: 'SET NULL' })
+    @JoinColumn({ name: 'agent_id' })
+    agent: Agent;
+
+    @Column({ name: 'agent_name', nullable: true })
     agentName: string;
 
     @Column({ name: 'target_amount', type: 'numeric', precision: 10, scale: 2 })
@@ -30,7 +38,7 @@ export class Incentive {
     @Column({ name: 'end_date', type: 'timestamp' })
     endDate: Date;
 
-    @Column({ name: 'status' })
+    @Column({ name: 'status', default: 'ACTIVO' })
     status: string;
 
     @Column(() => AuditableEntity, { prefix: false })

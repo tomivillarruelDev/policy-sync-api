@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query } from '@nestjs/common';
 import { SalesService } from './sales.service';
 import { CreateSaleDto } from './dto/create-sale.dto';
 import { UpdateSaleDto } from './dto/update-sale.dto';
+import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
-@Controller('sales')
+@Controller('sales/leads')
 export class SalesController {
     constructor(private readonly service: SalesService) {}
 
@@ -13,7 +14,10 @@ export class SalesController {
     }
 
     @Get()
-    findAll() {
+    findAll(@Query() paginationDto: PaginationDto) {
+        if (paginationDto.page || paginationDto.limit) {
+            return this.service.findAllPaginated(paginationDto);
+        }
         return this.service.findAll();
     }
 

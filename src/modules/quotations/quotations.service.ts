@@ -5,11 +5,14 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { PaginationDto } from 'src/common/dtos/pagination.dto';
+import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
 import { Quotation } from './entities/quotation.entity';
 import { QuotationDto } from './dto/quotation.dto';
 import { CreateQuotationDto } from './dto/create-quotation.dto';
 import { UpdateQuotationDto } from './dto/update-quotation.dto';
+import { QUOTATION_RELATIONS } from './constants/relations.constant';
 
 @Injectable()
 export class QuotationsService extends BaseService<Quotation, QuotationDto> {
@@ -26,28 +29,51 @@ export class QuotationsService extends BaseService<Quotation, QuotationDto> {
         await qr.connect();
         await qr.startTransaction();
 
+        let savedId: string;
         try {
             const repo = qr.manager.getRepository(Quotation);
-            const entity = repo.create({ ...createDto } as any);
+
+            const quotationNumber = createDto.quotationNumber || `QUO-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+
+            const entity = repo.create({
+                ...createDto,
+                quotationNumber,
+                status: createDto.status || 'BORRADOR',
+            });
+
             const saved = await repo.save(entity);
             await qr.commitTransaction();
-            return this.toDto(saved as unknown as Quotation);
+            savedId = saved.id;
         } catch (error) {
             await qr.rollbackTransaction();
             handleDBErrors(error);
-            throw error;
         } finally {
             await qr.release();
         }
+        return this.findOne(savedId);
     }
 
     async findAll(): Promise<QuotationDto[]> {
-        const entities = await super.findAll();
+        const entities = await super.findAll({
+            relations: QUOTATION_RELATIONS,
+        });
         return entities.map(item => this.toDto(item as unknown as Quotation));
     }
 
+    async findAllPaginated(paginationDto: PaginationDto): Promise<PaginatedResult<QuotationDto>> {
+        const result = await super.findAllPaginated(paginationDto, {
+            relations: QUOTATION_RELATIONS,
+        });
+        return {
+            ...result,
+            data: result.data.map(item => this.toDto(item as unknown as Quotation)),
+        };
+    }
+
     async findOne(id: string): Promise<QuotationDto> {
-        const entity = await super.findOne(id);
+        const entity = await super.findOne(id, {
+            relations: QUOTATION_RELATIONS,
+        });
         return this.toDto(entity as unknown as Quotation);
     }
 
@@ -58,24 +84,44 @@ export class QuotationsService extends BaseService<Quotation, QuotationDto> {
 
         try {
             const repo = qr.manager.getRepository(Quotation);
-            const entity = await repo.findOne({ where: { id } as any });
+            const entity = await repo.findOne({
+                where: { id },
+                relations: QUOTATION_RELATIONS,
+            });
 
             if (!entity) throw new NotFoundException(`Quotation with id ${id} not found`);
-            
+
             Object.assign(entity, updateDto);
             await repo.save(entity);
             await qr.commitTransaction();
-            return this.findOne(id);
         } catch (error) {
             await qr.rollbackTransaction();
             handleDBErrors(error);
-            throw error;
         } finally {
             await qr.release();
         }
+        return this.findOne(id);
     }
 
     private toDto(entity: Quotation): QuotationDto {
-        return plainToInstance(QuotationDto, entity, { excludeExtraneousValues: true });
+        const getPersonName = (client?: any) => {
+            if (!client) return null;
+            if (client.realPerson) return `${client.realPerson.firstName} ${client.realPerson.lastName}`.trim();
+            if (client.legalPerson) return client.legalPerson.organizationName || client.legalPerson.socialReason;
+            return null;
+        };
+
+        const clientCalculated = getPersonName(entity.client) || entity.clientName || 'N/A';
+        const insurerCalculated = entity.insurer?.legalPerson?.organizationName || entity.insurer?.legalPerson?.socialReason || entity.insurerName || 'N/A';
+        const branchCalculated = entity.branch?.name || entity.branchName || 'N/A';
+        const productCalculated = entity.product?.name || entity.productName || 'N/A';
+
+        return plainToInstance(QuotationDto, {
+            ...entity,
+            clientName: clientCalculated,
+            insurerName: insurerCalculated,
+            branchName: branchCalculated,
+            productName: productCalculated,
+        }, { excludeExtraneousValues: true });
     }
 }

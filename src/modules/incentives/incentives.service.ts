@@ -5,11 +5,14 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { PaginationDto } from 'src/common/dtos/pagination.dto';
+import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
 import { Incentive } from './entities/incentive.entity';
 import { IncentiveDto } from './dto/incentive.dto';
 import { CreateIncentiveDto } from './dto/create-incentive.dto';
 import { UpdateIncentiveDto } from './dto/update-incentive.dto';
+import { INCENTIVE_RELATIONS } from './constants/relations.constant';
 
 @Injectable()
 export class IncentivesService extends BaseService<Incentive, IncentiveDto> {
@@ -26,28 +29,49 @@ export class IncentivesService extends BaseService<Incentive, IncentiveDto> {
         await qr.connect();
         await qr.startTransaction();
 
+        let savedId: string;
         try {
             const repo = qr.manager.getRepository(Incentive);
-            const entity = repo.create({ ...createDto } as any);
+
+            const entity = repo.create({
+                ...createDto,
+                currentAmount: createDto.currentAmount ?? 0,
+                status: createDto.status || 'ACTIVO',
+            });
+
             const saved = await repo.save(entity);
             await qr.commitTransaction();
-            return this.toDto(saved as unknown as Incentive);
+            savedId = saved.id;
         } catch (error) {
             await qr.rollbackTransaction();
             handleDBErrors(error);
-            throw error;
         } finally {
             await qr.release();
         }
+        return this.findOne(savedId);
     }
 
     async findAll(): Promise<IncentiveDto[]> {
-        const entities = await super.findAll();
+        const entities = await super.findAll({
+            relations: INCENTIVE_RELATIONS,
+        });
         return entities.map(item => this.toDto(item as unknown as Incentive));
     }
 
+    async findAllPaginated(paginationDto: PaginationDto): Promise<PaginatedResult<IncentiveDto>> {
+        const result = await super.findAllPaginated(paginationDto, {
+            relations: INCENTIVE_RELATIONS,
+        });
+        return {
+            ...result,
+            data: result.data.map(item => this.toDto(item as unknown as Incentive)),
+        };
+    }
+
     async findOne(id: string): Promise<IncentiveDto> {
-        const entity = await super.findOne(id);
+        const entity = await super.findOne(id, {
+            relations: INCENTIVE_RELATIONS,
+        });
         return this.toDto(entity as unknown as Incentive);
     }
 
@@ -58,24 +82,31 @@ export class IncentivesService extends BaseService<Incentive, IncentiveDto> {
 
         try {
             const repo = qr.manager.getRepository(Incentive);
-            const entity = await repo.findOne({ where: { id } as any });
+            const entity = await repo.findOne({
+                where: { id },
+                relations: INCENTIVE_RELATIONS,
+            });
 
             if (!entity) throw new NotFoundException(`Incentive with id ${id} not found`);
-            
+
             Object.assign(entity, updateDto);
             await repo.save(entity);
             await qr.commitTransaction();
-            return this.findOne(id);
         } catch (error) {
             await qr.rollbackTransaction();
             handleDBErrors(error);
-            throw error;
         } finally {
             await qr.release();
         }
+        return this.findOne(id);
     }
 
     private toDto(entity: Incentive): IncentiveDto {
-        return plainToInstance(IncentiveDto, entity, { excludeExtraneousValues: true });
+        const agentCalculated = entity.agent?.realPerson ? `${entity.agent.realPerson.firstName} ${entity.agent.realPerson.lastName}`.trim() : entity.agentName || 'N/A';
+
+        return plainToInstance(IncentiveDto, {
+            ...entity,
+            agentName: agentCalculated,
+        }, { excludeExtraneousValues: true });
     }
 }

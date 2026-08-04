@@ -8,10 +8,19 @@ export class SaleDto {
     saleCode: string;
 
     @Expose()
+    clientId: string;
+
+    @Expose()
     clientName: string;
 
     @Expose()
+    agentId: string;
+
+    @Expose()
     agentName: string;
+
+    @Expose()
+    branchId: string;
 
     @Expose()
     branchName: string;
@@ -27,4 +36,13 @@ export class SaleDto {
 
     @Expose()
     closingDate: Date;
+
+    @Expose()
+    source: string;
+
+    @Expose()
+    phone: string;
+
+    @Expose()
+    email: string;
 }

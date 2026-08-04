@@ -11,6 +11,9 @@ export class IncentiveDto {
     description: string;
 
     @Expose()
+    agentId: string;
+
+    @Expose()
     agentName: string;
 
     @Expose()

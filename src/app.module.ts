@@ -18,6 +18,7 @@ import { BranchModule } from './modules/branch/branch.module';
 import { ClientsModule } from './modules/clients/clients.module';
 import { ClaimsModule } from './modules/claims/claims.module';
 import { CommissionsModule } from './modules/commissions/commissions.module';
+import { IncentivesModule } from './modules/incentives/incentives.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { CommissionsModule } from './modules/commissions/commissions.module';
     ClientsModule,
     ClaimsModule,
     CommissionsModule,
+    IncentivesModule,
   ],
   controllers: [AppController],
   providers: [AppService],

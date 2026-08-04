@@ -17,6 +17,7 @@ import { AgentModule } from './modules/agent/agent.module';
 import { BranchModule } from './modules/branch/branch.module';
 import { ClientsModule } from './modules/clients/clients.module';
 import { ClaimsModule } from './modules/claims/claims.module';
+import { CommissionsModule } from './modules/commissions/commissions.module';
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { ClaimsModule } from './modules/claims/claims.module';
     BranchModule,
     ClientsModule,
     ClaimsModule,
+    CommissionsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

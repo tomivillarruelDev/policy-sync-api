@@ -24,6 +24,14 @@ import { RelationType } from '../modules/policy/catalogs/relation-type/relation-
 import { PropertyType } from '../modules/policy/catalogs/property-type/property-type.entity';
 import { RoofMaterial } from '../modules/policy/catalogs/roof-material/roof-material.entity';
 
+import { ClaimsService } from '../modules/claims/claims.service';
+import { CommissionsService } from '../modules/commissions/commissions.service';
+import { CashFlowService } from '../modules/cash-flow/cash-flow.service';
+import { IncentivesService } from '../modules/incentives/incentives.service';
+import { QuotationsService } from '../modules/quotations/quotations.service';
+import { SalesService } from '../modules/sales/sales.service';
+import { SettingService } from '../modules/setting/setting.service';
+
 import { IdentificationSeeder } from './identification.seeder';
 import { GenderSeeder } from './gender.seeder';
 import { CivilStatusSeeder } from './civil-status.seeder';
@@ -157,6 +165,13 @@ export class SuperSeeder {
         private readonly clientsService: ClientsService,
         private readonly agentService: AgentService,
         private readonly policyService: PolicyService,
+        private readonly claimsService: ClaimsService,
+        private readonly commissionsService: CommissionsService,
+        private readonly cashFlowService: CashFlowService,
+        private readonly incentivesService: IncentivesService,
+        private readonly quotationsService: QuotationsService,
+        private readonly salesService: SalesService,
+        private readonly settingService: SettingService,
         private readonly dataSource: DataSource,
         @InjectRepository(IdentificationType)
         private readonly identificationTypeRepo: Repository<IdentificationType>,
@@ -182,7 +197,7 @@ export class SuperSeeder {
 
     async seed() {
         this.logger.log('═══════════════════════════════════════════════════════════════');
-        this.logger.log('  🚀 INICIANDO SUPER SEEDER ULTRA-REALISTA DE PÓLIZAS');
+        this.logger.log('  🚀 INICIANDO SUPER SEEDER ULTRA-REALISTA DE ADMINSEG');
         this.logger.log('═══════════════════════════════════════════════════════════════');
 
         // Configuración de cantidades
@@ -275,7 +290,7 @@ export class SuperSeeder {
                     });
                     branches.push({ ...branch, insurerId: insurer.id, productsDef: branchDef.products });
                 } catch (e) {
-                    // Ignorar duplicados si los hay
+                    // Ignorar duplicados
                 }
             }
         }
@@ -367,6 +382,7 @@ export class SuperSeeder {
         // 7. GENERACIÓN MASIVA DE PÓLIZAS CON FECHAS Y ESTADOS REALISTAS
         this.logger.log(`📜 [7/7] Generando ${NUM_POLICIES} Pólizas Ultra-Realistas con Cuotas e Historial...`);
         let createdPolicies = 0;
+        const createdPolicyEntities: any[] = [];
         const now = new Date();
 
         for (let p = 0; p < NUM_POLICIES; p++) {
@@ -376,9 +392,7 @@ export class SuperSeeder {
             const branch = planObj.product.branch;
             const riskType = branch.riskType?.toString().toLowerCase() || 'other';
 
-            // --- LÓGICA TEMPORAL Y DE ESTADO REALISTA ---
-            // Generar fechas de emisión distribuidas en los últimos 3 años (hace 1000 días hasta hoy) o futuras
-            const daysOffset = faker.number.int({ min: -900, max: 30 }); // -900 días atras a +30 futuro
+            const daysOffset = faker.number.int({ min: -900, max: 30 });
             const issuedDate = new Date(now.getTime() + daysOffset * 86400000);
             const validityStart = new Date(issuedDate.getTime() + faker.number.int({ min: 0, max: 5 }) * 86400000);
 
@@ -388,12 +402,10 @@ export class SuperSeeder {
 
             const renewalDate = new Date(validityEnd);
 
-            // Determinar estado adecuado según fechas
             let selectedStatus: any;
             let businessType = BusinessType.NEW_BUSINESS;
 
             if (validityEnd.getTime() < now.getTime()) {
-                // Ya venció
                 const statusRoll = Math.random();
                 if (statusRoll < 0.75) {
                     selectedStatus = expiredStatus;
@@ -402,7 +414,6 @@ export class SuperSeeder {
                     businessType = BusinessType.RENEWAL;
                 }
             } else if (validityStart.getTime() <= now.getTime() && now.getTime() <= validityEnd.getTime()) {
-                // Vigente actualmente
                 const statusRoll = Math.random();
                 if (statusRoll < 0.85) {
                     selectedStatus = activeStatus;
@@ -415,12 +426,10 @@ export class SuperSeeder {
                     businessType = BusinessType.RENEWAL;
                 }
             } else {
-                // Empieza en el futuro
                 const statusRoll = Math.random();
                 selectedStatus = statusRoll < 0.6 ? quotedStatus : pendingStatus;
             }
 
-            // Categoría
             const categoryRoll = Math.random();
             let selectedCategory = individualCategory;
             if (categoryRoll > 0.90) {
@@ -431,7 +440,6 @@ export class SuperSeeder {
                 if (motherCat) selectedCategory = motherCat;
             }
 
-            // Financials
             const currency = faker.helpers.arrayElement(['USD', 'ARS', 'USD']);
             let basePremium = 0;
 
@@ -448,7 +456,6 @@ export class SuperSeeder {
             const totalPremium = Math.round((netPremium + taxAmount) * 100) / 100;
             const commissionPercentage = faker.number.int({ min: 8, max: 18 });
 
-            // Frecuencia de pago y cuotas
             const paymentFrequency = faker.helpers.arrayElement(['MONTHLY', 'QUARTERLY', 'SEMI_ANNUAL', 'ANNUAL']);
             let numInstallments = 12;
             if (paymentFrequency === 'QUARTERLY') numInstallments = durationMonths === 12 ? 4 : 2;
@@ -488,7 +495,6 @@ export class SuperSeeder {
                 });
             }
 
-            // Objetos de Riesgo
             let vehicles: any[] | undefined = undefined;
             let properties: any[] | undefined = undefined;
             let dependents: any[] | undefined = undefined;
@@ -557,14 +563,15 @@ export class SuperSeeder {
             }
 
             try {
-                await this.policyService.create({
+                const insurerId = planObj.product.insurerId || planObj.product.insurer?.id || branch.insurerId;
+                const createdPolicy = await this.policyService.create({
                     policyNumber: `POL-${issuedDate.getFullYear()}-${faker.string.alphanumeric(8).toUpperCase()}`,
                     businessType: businessType,
                     policyStatusId: selectedStatus.id,
                     policyCategoryId: selectedCategory.id,
                     clientId: client.id,
                     agentId: agent.id,
-                    insurerId: planObj.product.insurerId || planObj.product.insurer?.id || branch.insurerId,
+                    insurerId: insurerId,
                     planId: planObj.id,
                     issuedDate: issuedDate.toISOString(),
                     validityStart: validityStart.toISOString(),
@@ -586,6 +593,7 @@ export class SuperSeeder {
                     installments,
                 });
                 createdPolicies++;
+                createdPolicyEntities.push({ policy: createdPolicy, client, agent, insurerId, branch, totalPremium, commissionPercentage, issuedDate, installments });
 
                 if (createdPolicies % 100 === 0 || createdPolicies === NUM_POLICIES) {
                     this.logger.log(`  📊 Progreso: [${createdPolicies}/${NUM_POLICIES}] pólizas generadas exitosamente...`);
@@ -596,16 +604,204 @@ export class SuperSeeder {
         }
 
         this.logger.log(`>> TOTAL PROCESADO: Se crearon ${createdPolicies} pólizas ultra-realistas.`);
+
+        // --- 8. SEEDING MODULOS UNIFICADOS DERIVADOS DE POLIZAS Y SISTEMA ---
+        this.logger.log('💥 [8/8] Generando datos de Comisiones, Siniestros, Caja, CRM/Leads, Cotizaciones e Incentivos...');
+        
+        // 8.1 Comisiones
+        for (const item of createdPolicyEntities) {
+            try {
+                await this.commissionsService.create({
+                    policyId: item.policy.id,
+                    agentId: item.agent.id,
+                    insurerId: item.insurerId,
+                    premiumAmount: item.totalPremium,
+                    percentage: item.commissionPercentage,
+                    status: faker.helpers.arrayElement(['PENDING', 'PAID', 'PAID', 'CANCELLED']),
+                    dueDate: item.issuedDate,
+                });
+            } catch (e) {}
+        }
+
+        // 8.2 Siniestros (en ~15% de las pólizas)
+        const claimSample = faker.helpers.arrayElements(createdPolicyEntities, Math.floor(createdPolicyEntities.length * 0.15));
+        for (const item of claimSample) {
+            try {
+                const incDate = new Date(item.issuedDate);
+                incDate.setDate(incDate.getDate() + faker.number.int({ min: 10, max: 120 }));
+                const amountClaimed = faker.number.int({ min: 500, max: 15000 });
+                const approved = faker.helpers.arrayElement([0, Math.round(amountClaimed * 0.8), amountClaimed]);
+
+                await this.claimsService.create({
+                    policyId: item.policy.id,
+                    clientId: item.client.id,
+                    insurerId: item.insurerId,
+                    branchId: item.branch.id,
+                    incidentDate: incDate,
+                    claimDate: new Date(incDate.getTime() + 86400000 * 2),
+                    amountClaimed,
+                    amountApproved: approved,
+                    status: faker.helpers.arrayElement(['PENDING', 'IN_REVIEW', 'APPROVED', 'PAID', 'REJECTED']),
+                    description: faker.helpers.arrayElement([
+                        'Choque leve en semáforo con daños menores en paragolpes',
+                        'Rotura de parabrisas y luneta por granizo intenso',
+                        'Filtración de agua en cañería principal del piso superior',
+                        'Robo parcial de neumático de auxilio y llanta',
+                        'Asistencia médica por urgencia en guardia en clínica privada',
+                        'Incendio parcial en tablero eléctrico comercial',
+                    ]),
+                });
+            } catch (e) {}
+        }
+
+        // 8.3 Movimientos de Caja (Ingresos por cuotas cobradas + Egresos operativos)
+        for (const item of createdPolicyEntities) {
+            for (const inst of item.installments || []) {
+                if (inst.status === 'PAID') {
+                    try {
+                        await this.cashFlowService.create({
+                            type: 'INCOME',
+                            concept: `Cobranza Cuota #${inst.installmentNumber} Póliza ${item.policy.policyNumber}`,
+                            amount: inst.amount,
+                            category: 'COBRANZAS',
+                            paymentMethod: faker.helpers.arrayElement(['CREDIT_CARD', 'BANK_TRANSFER', 'CASH', 'DIRECT_DEBIT']),
+                            referenceNumber: `REC-${faker.number.int({ min: 10000, max: 99999 })}`,
+                            movementDate: new Date(inst.paymentDate || inst.dueDate),
+                            agentId: item.agent.id,
+                            insurerId: item.insurerId,
+                            policyId: item.policy.id,
+                        });
+                    } catch (e) {}
+                }
+            }
+        }
+
+        // Registrar egresos operativos reales de caja
+        const expenseCategories = ['ALQUILER', 'SERVICIOS', 'HONORARIOS', 'SISTEMAS', 'EQUIPAMIENTO', 'COMISIONES'];
+        const expenseConcepts = [
+            'Pago alquiler oficina central',
+            'Servicios de internet y telefonía corporativa',
+            'Honorarios contables y legales',
+            'Licencias de software y servidores cloud',
+            'Compra de insumos de oficina y computación',
+            'Pago de comisiones extraordinarias a productores',
+        ];
+        for (let ex = 0; ex < 30; ex++) {
+            try {
+                const exCategory = faker.helpers.arrayElement(expenseCategories);
+                const exConcept = faker.helpers.arrayElement(expenseConcepts);
+                const exAgent = faker.helpers.arrayElement(agents);
+                const exInsurer = faker.helpers.arrayElement(insurers);
+                await this.cashFlowService.create({
+                    type: 'EXPENSE',
+                    concept: `${exConcept} (${ex + 1})`,
+                    amount: faker.number.int({ min: 300, max: 4500 }),
+                    category: exCategory,
+                    paymentMethod: faker.helpers.arrayElement(['BANK_TRANSFER', 'CREDIT_CARD', 'CASH']),
+                    referenceNumber: `EGR-${faker.number.int({ min: 10000, max: 99999 })}`,
+                    movementDate: faker.date.recent({ days: 90 }),
+                    agentId: exAgent.id,
+                    insurerId: exInsurer.id,
+                });
+            } catch (e) {}
+        }
+
+        // 8.4 CRM / Leads
+        for (let s = 0; s < 50; s++) {
+            const client = faker.helpers.arrayElement(clients);
+            const agent = faker.helpers.arrayElement(agents);
+            const branch = faker.helpers.arrayElement(branches);
+            try {
+                await this.salesService.create({
+                    clientId: client.id,
+                    agentId: agent.id,
+                    branchId: branch.id,
+                    estimatedValue: faker.number.int({ min: 500, max: 8000 }),
+                    stage: faker.helpers.arrayElement(['PROSPECT', 'CONTACTED', 'PROPOSAL_SENT', 'CLOSED_WON', 'CLOSED_LOST']),
+                    probability: faker.number.int({ min: 10, max: 90 }),
+                    source: faker.helpers.arrayElement(['Web Form', 'Referido', 'Google Ads', 'Redes Sociales', 'Directo']),
+                });
+            } catch (e) {}
+        }
+
+        // 8.5 Cotizaciones
+        for (let q = 0; q < 40; q++) {
+            const client = faker.helpers.arrayElement(clients);
+            const insurer = faker.helpers.arrayElement(insurers);
+            const branch = faker.helpers.arrayElement(branches);
+            const product = faker.helpers.arrayElement(products);
+            try {
+                const valid = new Date();
+                valid.setDate(valid.getDate() + 30);
+                await this.quotationsService.create({
+                    clientId: client.id,
+                    insurerId: insurer.id,
+                    branchId: branch.id,
+                    productId: product.id,
+                    estimatedPremium: faker.number.int({ min: 600, max: 4500 }),
+                    validUntil: valid,
+                    status: faker.helpers.arrayElement(['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED']),
+                });
+            } catch (e) {}
+        }
+
+        // 8.6 Incentivos
+        for (let inc = 0; inc < 12; inc++) {
+            const agent = faker.helpers.arrayElement(agents);
+            try {
+                const start = new Date();
+                const end = new Date();
+                end.setMonth(end.getMonth() + 3);
+                await this.incentivesService.create({
+                    title: `Bono Trimestral Ventas Automotores & Vida ${inc + 1}`,
+                    description: 'Premio por superar el objetivo de primas emitidas en el ramo automotor y vida.',
+                    agentId: agent.id,
+                    targetAmount: 50000,
+                    currentAmount: faker.number.int({ min: 10000, max: 65000 }),
+                    rewardAmount: 2500,
+                    startDate: start,
+                    endDate: end,
+                    status: faker.helpers.arrayElement(['ACTIVE', 'COMPLETED', 'EXPIRED']),
+                });
+            } catch (e) {}
+        }
+
+        // 8.7 System Settings
+        const settingsToSeed = [
+            { key: 'SYSTEM_NAME', value: 'AdminSEG Policy Platform', category: 'GENERAL', description: 'Nombre oficial de la plataforma' },
+            { key: 'DEFAULT_CURRENCY', value: 'USD', category: 'FINANCIAL', description: 'Moneda base del sistema' },
+            { key: 'SUPPORT_EMAIL', value: 'soporte@adminseg.net', category: 'GENERAL', description: 'Email de soporte técnico' },
+            { key: 'COMPANY_NAME', value: 'AdminSEG Broker de Seguros S.A.', category: 'GENERAL', description: 'Razón social del broker' },
+            { key: 'DEFAULT_LANGUAGE', value: 'es', category: 'GENERAL', description: 'Idioma predeterminado del portal' },
+            { key: 'TAX_ID', value: '30-71234567-8', category: 'FINANCIAL', description: 'Identificación fiscal de la empresa' },
+            { key: 'SMTP_HOST', value: 'mail.adminseg.net', category: 'SYSTEM', description: 'Servidor de correo saliente' },
+            { key: 'MAX_UPLOAD_SIZE_MB', value: '25', category: 'SYSTEM', description: 'Límite de tamaño para pólizas en PDF' },
+            { key: 'AUTO_RENEWAL_DAYS', value: '30', category: 'WORKFLOW', description: 'Días previos para alerta de renovación' },
+            { key: 'INVOICE_FOOTER', value: 'Gracias por confiar en AdminSEG Seguros.', category: 'FINANCIAL', description: 'Pie de página en reportes' },
+        ];
+        for (const setItem of settingsToSeed) {
+            try {
+                await this.settingService.create(setItem);
+            } catch (e) {}
+        }
+
         this.logger.log('═══════════════════════════════════════════════════════════════');
-        this.logger.log('  ✅ SUPER SEEDER COMPLETADO CON ÉXITO');
+        this.logger.log('  ✅ SUPER SEEDER COMPLETADO CON ÉXITO Y MÓDULOS UNIFICADOS');
         this.logger.log('═══════════════════════════════════════════════════════════════');
     }
 
     private async cleanExistingData(): Promise<void> {
-        this.logger.log('🧹 Limpiando datos previo generados (Pólizas, Clientes, Agentes, Planes, Productos, Ramos, Aseguradoras y Personas)...');
+        this.logger.log('🧹 Limpiando datos previo generados de todos los módulos...');
         try {
             await this.dataSource.query(`
                 TRUNCATE TABLE 
+                    claims,
+                    commissions,
+                    cash_flows,
+                    sales,
+                    quotations,
+                    incentives,
+                    system_settings,
                     policy_installments,
                     policy_insured_vehicles,
                     policy_insured_properties,
@@ -632,6 +828,13 @@ export class SuperSeeder {
         } catch (err) {
             this.logger.warn(`Advertencia durante TRUNCATE CASCADE: ${err.message}. Intentando borrado individual por tabla...`);
             const tablesToClean = [
+                'claims',
+                'commissions',
+                'cash_flows',
+                'sales',
+                'quotations',
+                'incentives',
+                'system_settings',
                 'policy_installments',
                 'policy_insured_vehicles',
                 'policy_insured_properties',

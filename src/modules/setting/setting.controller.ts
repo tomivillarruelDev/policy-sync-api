@@ -1,9 +1,10 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query } from '@nestjs/common';
 import { SettingService } from './setting.service';
 import { CreateSettingDto } from './dto/create-setting.dto';
 import { UpdateSettingDto } from './dto/update-setting.dto';
+import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
-@Controller('setting')
+@Controller(['options', 'setting'])
 export class SettingController {
     constructor(private readonly service: SettingService) {}
 
@@ -13,7 +14,10 @@ export class SettingController {
     }
 
     @Get()
-    findAll() {
+    findAll(@Query() paginationDto: PaginationDto) {
+        if (paginationDto.page || paginationDto.limit) {
+            return this.service.findAllPaginated(paginationDto);
+        }
         return this.service.findAll();
     }
 

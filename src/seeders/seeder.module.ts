@@ -40,6 +40,13 @@ import { AgentModule } from '../modules/agent/agent.module';
 import { PolicyModule } from '../modules/policy/policy.module';
 import { BranchModule } from '../modules/branch/branch.module';
 import { ClientsModule } from '../modules/clients/clients.module';
+import { ClaimsModule } from '../modules/claims/claims.module';
+import { CommissionsModule } from '../modules/commissions/commissions.module';
+import { CashFlowsModule } from '../modules/cash-flow/cash-flow.module';
+import { IncentivesModule } from '../modules/incentives/incentives.module';
+import { QuotationsModule } from '../modules/quotations/quotations.module';
+import { SalesModule } from '../modules/sales/sales.module';
+import { SettingModule } from '../modules/setting/setting.module';
 
 @Module({
   imports: [
@@ -66,10 +73,15 @@ import { ClientsModule } from '../modules/clients/clients.module';
     PersonModule,
     AgentModule,
     PolicyModule,
-    AgentModule,
-    PolicyModule,
     BranchModule,
     ClientsModule,
+    ClaimsModule,
+    CommissionsModule,
+    CashFlowsModule,
+    IncentivesModule,
+    QuotationsModule,
+    SalesModule,
+    SettingModule,
   ],
   providers: [
     LocationSeeder,

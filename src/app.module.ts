@@ -20,6 +20,10 @@ import { ClaimsModule } from './modules/claims/claims.module';
 import { CommissionsModule } from './modules/commissions/commissions.module';
 import { IncentivesModule } from './modules/incentives/incentives.module';
 import { CashFlowsModule } from './modules/cash-flow/cash-flow.module';
+import { QuotationsModule } from './modules/quotations/quotations.module';
+import { SalesModule } from './modules/sales/sales.module';
+import { SettingModule } from './modules/setting/setting.module';
+import { ReportsModule } from './modules/reports/reports.module';
 
 @Module({
   imports: [
@@ -57,6 +61,10 @@ import { CashFlowsModule } from './modules/cash-flow/cash-flow.module';
     CommissionsModule,
     IncentivesModule,
     CashFlowsModule,
+    QuotationsModule,
+    SalesModule,
+    SettingModule,
+    ReportsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

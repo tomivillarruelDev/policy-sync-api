@@ -5,6 +5,8 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { PaginationDto } from 'src/common/dtos/pagination.dto';
+import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
 import { SystemSetting } from './entities/setting.entity';
 import { SettingDto } from './dto/setting.dto';
@@ -28,14 +30,13 @@ export class SettingService extends BaseService<SystemSetting, SettingDto> {
 
         try {
             const repo = qr.manager.getRepository(SystemSetting);
-            const entity = repo.create({ ...createDto } as any);
+            const entity = repo.create({ ...createDto });
             const saved = await repo.save(entity);
             await qr.commitTransaction();
-            return this.toDto(saved as unknown as SystemSetting);
+            return this.toDto(saved);
         } catch (error) {
             await qr.rollbackTransaction();
             handleDBErrors(error);
-            throw error;
         } finally {
             await qr.release();
         }
@@ -46,9 +47,23 @@ export class SettingService extends BaseService<SystemSetting, SettingDto> {
         return entities.map(item => this.toDto(item as unknown as SystemSetting));
     }
 
+    async findAllPaginated(paginationDto: PaginationDto): Promise<PaginatedResult<SettingDto>> {
+        const result = await super.findAllPaginated(paginationDto);
+        return {
+            ...result,
+            data: result.data.map(item => this.toDto(item as unknown as SystemSetting)),
+        };
+    }
+
     async findOne(id: string): Promise<SettingDto> {
         const entity = await super.findOne(id);
         return this.toDto(entity as unknown as SystemSetting);
+    }
+
+    async findByKey(key: string): Promise<SettingDto> {
+        const entity = await this.settingsRepository.findOne({ where: { key } });
+        if (!entity) throw new NotFoundException(`Setting with key ${key} not found`);
+        return this.toDto(entity);
     }
 
     async update(id: string, updateDto: UpdateSettingDto): Promise<SettingDto> {
@@ -58,10 +73,10 @@ export class SettingService extends BaseService<SystemSetting, SettingDto> {
 
         try {
             const repo = qr.manager.getRepository(SystemSetting);
-            const entity = await repo.findOne({ where: { id } as any });
+            const entity = await repo.findOne({ where: { id } });
 
             if (!entity) throw new NotFoundException(`Setting with id ${id} not found`);
-            
+
             Object.assign(entity, updateDto);
             await repo.save(entity);
             await qr.commitTransaction();
@@ -69,7 +84,6 @@ export class SettingService extends BaseService<SystemSetting, SettingDto> {
         } catch (error) {
             await qr.rollbackTransaction();
             handleDBErrors(error);
-            throw error;
         } finally {
             await qr.release();
         }

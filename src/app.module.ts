@@ -16,6 +16,7 @@ import { PolicyModule } from './modules/policy/policy.module';
 import { AgentModule } from './modules/agent/agent.module';
 import { BranchModule } from './modules/branch/branch.module';
 import { ClientsModule } from './modules/clients/clients.module';
+import { ClaimsModule } from './modules/claims/claims.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { ClientsModule } from './modules/clients/clients.module';
     AgentModule,
     BranchModule,
     ClientsModule,
+    ClaimsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

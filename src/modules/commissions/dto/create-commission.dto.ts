@@ -1,17 +1,34 @@
-import { IsString, IsOptional, IsNumber, IsDate } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateCommissionDto {
+    @IsOptional()
     @IsString()
-    commissionCode: string;
+    commissionCode?: string;
 
-    @IsString()
-    policyNumber: string;
+    @IsOptional()
+    @IsUUID()
+    policyId?: string;
 
-    @IsString()
-    agentName: string;
+    @IsOptional()
+    @IsUUID()
+    agentId?: string;
 
+    @IsOptional()
+    @IsUUID()
+    insurerId?: string;
+
+    @IsOptional()
     @IsString()
-    insurerName: string;
+    policyNumber?: string;
+
+    @IsOptional()
+    @IsString()
+    agentName?: string;
+
+    @IsOptional()
+    @IsString()
+    insurerName?: string;
 
     @IsNumber()
     premiumAmount: number;
@@ -19,16 +36,21 @@ export class CreateCommissionDto {
     @IsNumber()
     percentage: number;
 
+    @IsOptional()
     @IsNumber()
-    commissionAmount: number;
+    commissionAmount?: number;
 
+    @IsOptional()
     @IsString()
-    status: string;
-
-    @IsDate()
-    dueDate: Date;
+    status?: string;
 
     @IsOptional()
     @IsDate()
+    @Type(() => Date)
+    dueDate?: Date;
+
+    @IsOptional()
+    @IsDate()
+    @Type(() => Date)
     paymentDate?: Date;
 }

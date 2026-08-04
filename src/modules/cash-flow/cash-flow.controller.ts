@@ -1,11 +1,12 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete } from '@nestjs/common';
-import { CashFlowsService } from './cash-flow.service';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query } from '@nestjs/common';
+import { CashFlowService } from './cash-flow.service';
 import { CreateCashFlowDto } from './dto/create-cash-flow.dto';
 import { UpdateCashFlowDto } from './dto/update-cash-flow.dto';
+import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
-@Controller('cash-flow')
-export class CashFlowsController {
-    constructor(private readonly service: CashFlowsService) {}
+@Controller('boxmovements')
+export class CashFlowController {
+    constructor(private readonly service: CashFlowService) {}
 
     @Post()
     create(@Body() createDto: CreateCashFlowDto) {
@@ -13,7 +14,10 @@ export class CashFlowsController {
     }
 
     @Get()
-    findAll() {
+    findAll(@Query() paginationDto: PaginationDto) {
+        if (paginationDto.page || paginationDto.limit) {
+            return this.service.findAllPaginated(paginationDto);
+        }
         return this.service.findAll();
     }
 

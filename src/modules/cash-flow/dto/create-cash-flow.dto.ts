@@ -1,11 +1,13 @@
-import { IsString, IsOptional, IsNumber, IsDate } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateCashFlowDto {
+    @IsOptional()
     @IsString()
-    movementCode: string;
+    movementCode?: string;
 
     @IsString()
-    type: string;
+    type: string; // IN, OUT
 
     @IsString()
     concept: string;
@@ -24,5 +26,30 @@ export class CreateCashFlowDto {
     referenceNumber?: string;
 
     @IsDate()
+    @Type(() => Date)
     movementDate: Date;
+
+    @IsOptional()
+    @IsUUID()
+    agentId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    insurerId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    policyId?: string;
+
+    @IsOptional()
+    @IsString()
+    agentName?: string;
+
+    @IsOptional()
+    @IsString()
+    insurerName?: string;
+
+    @IsOptional()
+    @IsString()
+    agencyName?: string;
 }

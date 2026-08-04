@@ -1,23 +1,65 @@
-import { IsString, IsOptional, IsNumber, IsDate } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { Type } from 'class-transformer';
 
 export class CreateClaimDto {
+    @IsOptional()
     @IsString()
-    claimNumber: string;
+    claimNumber?: string;
 
     @IsOptional()
     @IsString()
+    companyClaimNumber?: string;
+
+    @IsOptional()
+    @IsString()
+    claimType?: string;
+
+    @IsOptional()
+    @IsUUID()
     policyId?: string;
 
-    @IsString()
-    clientName: string;
+    @IsOptional()
+    @IsUUID()
+    clientId?: string;
 
+    @IsOptional()
+    @IsUUID()
+    reclamanteId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    insurerId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    branchId?: string;
+
+    @IsOptional()
     @IsString()
-    insurerName: string;
+    clientName?: string;
+
+    @IsOptional()
+    @IsString()
+    reclamanteName?: string;
+
+    @IsOptional()
+    @IsString()
+    insurerName?: string;
+
+    @IsOptional()
+    @IsString()
+    branchName?: string;
+
+    @IsOptional()
+    @IsString()
+    policyNumber?: string;
 
     @IsDate()
+    @Type(() => Date)
     incidentDate: Date;
 
     @IsDate()
+    @Type(() => Date)
     claimDate: Date;
 
     @IsNumber()
@@ -27,9 +69,11 @@ export class CreateClaimDto {
     @IsNumber()
     amountApproved?: number;
 
+    @IsOptional()
     @IsString()
-    status: string;
+    status?: string;
 
+    @IsOptional()
     @IsString()
-    description: string;
+    description?: string;
 }

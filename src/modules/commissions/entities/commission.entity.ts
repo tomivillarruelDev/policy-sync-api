@@ -1,5 +1,8 @@
-import { Entity, PrimaryGeneratedColumn, Column } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
 import { AuditableEntity } from 'src/common/entities/auditable.entity';
+import { Policy } from 'src/modules/policy/entities/policy.entity';
+import { Agent } from 'src/modules/agent/entities/agent.entity';
+import { Insurer } from 'src/modules/insurer/entities/insurer.entity';
 
 @Entity('commissions')
 export class Commission {
@@ -9,13 +12,34 @@ export class Commission {
     @Column({ name: 'commission_code', unique: true })
     commissionCode: string;
 
-    @Column({ name: 'policy_number' })
+    @Column({ name: 'policy_id', type: 'uuid', nullable: true })
+    policyId: string;
+
+    @ManyToOne(() => Policy, { nullable: true, onDelete: 'SET NULL' })
+    @JoinColumn({ name: 'policy_id' })
+    policy: Policy;
+
+    @Column({ name: 'agent_id', type: 'uuid', nullable: true })
+    agentId: string;
+
+    @ManyToOne(() => Agent, { nullable: true, onDelete: 'SET NULL' })
+    @JoinColumn({ name: 'agent_id' })
+    agent: Agent;
+
+    @Column({ name: 'insurer_id', type: 'uuid', nullable: true })
+    insurerId: string;
+
+    @ManyToOne(() => Insurer, { nullable: true, onDelete: 'SET NULL' })
+    @JoinColumn({ name: 'insurer_id' })
+    insurer: Insurer;
+
+    @Column({ name: 'policy_number', nullable: true })
     policyNumber: string;
 
-    @Column({ name: 'agent_name' })
+    @Column({ name: 'agent_name', nullable: true })
     agentName: string;
 
-    @Column({ name: 'insurer_name' })
+    @Column({ name: 'insurer_name', nullable: true })
     insurerName: string;
 
     @Column({ name: 'premium_amount', type: 'numeric', precision: 10, scale: 2 })
@@ -27,10 +51,10 @@ export class Commission {
     @Column({ name: 'commission_amount', type: 'numeric', precision: 10, scale: 2 })
     commissionAmount: number;
 
-    @Column({ name: 'status' })
+    @Column({ name: 'status', default: 'PENDING' })
     status: string;
 
-    @Column({ name: 'due_date', type: 'timestamp' })
+    @Column({ name: 'due_date', type: 'timestamp', nullable: true })
     dueDate: Date;
 
     @Column({ name: 'payment_date', type: 'timestamp', nullable: true })

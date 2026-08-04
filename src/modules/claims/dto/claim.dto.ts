@@ -8,13 +8,40 @@ export class ClaimDto {
     claimNumber: string;
 
     @Expose()
+    companyClaimNumber: string;
+
+    @Expose()
+    claimType: string;
+
+    @Expose()
     policyId: string;
+
+    @Expose()
+    policyNumber: string;
+
+    @Expose()
+    clientId: string;
 
     @Expose()
     clientName: string;
 
     @Expose()
+    reclamanteId: string;
+
+    @Expose()
+    reclamanteName: string;
+
+    @Expose()
+    insurerId: string;
+
+    @Expose()
     insurerName: string;
+
+    @Expose()
+    branchId: string;
+
+    @Expose()
+    branchName: string;
 
     @Expose()
     incidentDate: Date;

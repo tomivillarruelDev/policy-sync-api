@@ -27,4 +27,25 @@ export class CashFlowDto {
 
     @Expose()
     movementDate: Date;
+
+    @Expose()
+    agentId: string;
+
+    @Expose()
+    agentName: string;
+
+    @Expose()
+    insurerId: string;
+
+    @Expose()
+    insurerName: string;
+
+    @Expose()
+    policyId: string;
+
+    @Expose()
+    policyNumber: string;
+
+    @Expose()
+    agencyName: string;
 }

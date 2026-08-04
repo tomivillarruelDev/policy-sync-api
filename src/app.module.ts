@@ -19,6 +19,7 @@ import { ClientsModule } from './modules/clients/clients.module';
 import { ClaimsModule } from './modules/claims/claims.module';
 import { CommissionsModule } from './modules/commissions/commissions.module';
 import { IncentivesModule } from './modules/incentives/incentives.module';
+import { CashFlowsModule } from './modules/cash-flow/cash-flow.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { IncentivesModule } from './modules/incentives/incentives.module';
     ClaimsModule,
     CommissionsModule,
     IncentivesModule,
+    CashFlowsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

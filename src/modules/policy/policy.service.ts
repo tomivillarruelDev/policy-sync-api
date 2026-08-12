@@ -257,6 +257,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       buildingFireSum: p.buildingFireSum,
       contentFireSum: p.contentFireSum,
       cityId: p.city?.id || null,
+      stateId: p.city?.state?.id || null,
+      countryId: p.city?.state?.country?.id || null,
       propertyTypeId: p.propertyType?.id || null,
       roofMaterialId: p.roofMaterial?.id || null,
     })) as any;

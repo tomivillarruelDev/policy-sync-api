@@ -19,6 +19,12 @@ export class AgentDto {
     isActive: boolean;
 
     @Expose()
+    agencyId: string;
+
+    @Expose()
+    agencyName: string;
+
+    @Expose()
     firstName: string;
 
     @Expose()

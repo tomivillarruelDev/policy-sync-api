@@ -13,16 +13,28 @@ export class ContractService {
   ) {}
 
   create(createContractDto: CreateContractDto) {
-    const contract = this.contractRepository.create(createContractDto);
+    const contractNumber = createContractDto.contractNumber || `CTR-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const contract = this.contractRepository.create({ ...createContractDto, contractNumber });
     return this.contractRepository.save(contract);
   }
 
+  private readonly defaultRelations = [
+    'agent',
+    'agent.realPerson',
+    'agency',
+    'insurer',
+    'insurer.legalPerson',
+    'levels',
+    'levels.branch',
+    'levels.product',
+  ];
+
   findAll() {
-    return this.contractRepository.find({ relations: ['levels'] });
+    return this.contractRepository.find({ relations: this.defaultRelations });
   }
 
   findOne(id: string) {
-    return this.contractRepository.findOne({ where: { id }, relations: ['levels'] });
+    return this.contractRepository.findOne({ where: { id }, relations: this.defaultRelations });
   }
 
   async update(id: string, updateContractDto: UpdateContractDto) {

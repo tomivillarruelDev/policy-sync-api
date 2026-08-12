@@ -13,7 +13,8 @@ export class AgencyService {
   ) {}
 
   create(createAgencyDto: CreateAgencyDto) {
-    const agency = this.agencyRepository.create(createAgencyDto);
+    const code = createAgencyDto.code || `AGY-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const agency = this.agencyRepository.create({ ...createAgencyDto, code });
     return this.agencyRepository.save(agency);
   }
 

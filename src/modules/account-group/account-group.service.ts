@@ -13,7 +13,8 @@ export class AccountGroupService {
   ) {}
 
   create(createAccountGroupDto: CreateAccountGroupDto) {
-    const accountGroup = this.accountGroupRepository.create(createAccountGroupDto);
+    const code = createAccountGroupDto.code || `GRP-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
+    const accountGroup = this.accountGroupRepository.create({ ...createAccountGroupDto, code });
     return this.accountGroupRepository.save(accountGroup);
   }
 

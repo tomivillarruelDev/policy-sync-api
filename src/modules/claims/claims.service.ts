@@ -35,9 +35,18 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
             
             const claimNumber = createDto.claimNumber || `CLM-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
+            let policyNumber = createDto.policyNumber;
+            if (createDto.policyId && !policyNumber) {
+                const foundPolicy = await qr.manager.getRepository('Policy').findOne({ where: { id: createDto.policyId } }) as any;
+                if (foundPolicy) {
+                    policyNumber = foundPolicy.policyNumber;
+                }
+            }
+
             const entity = repo.create({
                 ...createDto,
                 claimNumber,
+                policyNumber,
                 status: createDto.status || 'EN PROCESO',
                 amountApproved: createDto.amountApproved || 0,
             });

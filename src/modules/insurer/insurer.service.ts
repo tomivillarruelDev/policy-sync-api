@@ -57,14 +57,14 @@ export class InsurerService extends BaseService<Insurer, InsurerDto> {
       }
 
       const {
-        code: _ignoredCode,
+        code: dtoCode,
         executive,
         agencyNumber,
         logoUrl,
         ...legalPersonData
       } = createInsurerDto;
 
-      const code = generateAutoCode('CIA');
+      const code = dtoCode || generateAutoCode('CIA');
       const insurer = insurerRepo.create({
         code,
         executive,

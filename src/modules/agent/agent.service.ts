@@ -46,12 +46,13 @@ export class AgentService extends BaseService<Agent, AgentDto> {
             }
 
             // 1. Separar datos del Agente del resto (nombre, apellido, etc.)
-            const { agentCode: _ignoredCode, licenseNumber, isActive: _ignored, ...realPersonData } = createAgentDto;
+            const { agentCode: dtoCode, licenseNumber, agencyId, isActive: _ignored, ...realPersonData } = createAgentDto;
             // 2. Crear anidando objetos — isActive siempre true (regla de negocio)
-            const agentCode = generateAutoCode('AGT');
+            const agentCode = dtoCode || generateAutoCode('AGT');
             const agent = agentRepo.create({
                 agentCode,
                 licenseNumber,
+                agency: agencyId ? ({ id: agencyId } as any) : null,
                 isActive: true,
                 realPerson: {
                     ...realPersonData,
@@ -130,6 +131,7 @@ export class AgentService extends BaseService<Agent, AgentDto> {
             const {
                 agentCode: _ignoredCode,
                 licenseNumber,
+                agencyId,
                 isActive,
                 emails,
                 identifications,
@@ -146,7 +148,10 @@ export class AgentService extends BaseService<Agent, AgentDto> {
             } = updateAgentDto;
 
             // isActive siempre true (regla de negocio, no se permite desactivar desde el frontend)
-            const agentUpdates = { licenseNumber, isActive: true };
+            const agentUpdates: Record<string, any> = { licenseNumber, isActive: true };
+            if (agencyId !== undefined) {
+                agentUpdates['agency'] = agencyId ? ({ id: agencyId } as any) : null;
+            }
             Object.keys(agentUpdates).forEach(key => agentUpdates[key] === undefined && delete agentUpdates[key]);
 
             Object.assign(agent, agentUpdates);
@@ -215,6 +220,8 @@ export class AgentService extends BaseService<Agent, AgentDto> {
                 agentCode: agent.agentCode,
                 licenseNumber: agent.licenseNumber,
                 isActive: agent.isActive,
+                agencyId: agent.agency?.id || null,
+                agencyName: agent.agency?.name || 'N/A',
                 ...personData,
 
                 birthDate: agent.realPerson?.birthDate,

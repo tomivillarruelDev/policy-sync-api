@@ -35,9 +35,7 @@ export function mapPersonData(
     return items.map((itemDto) => {
       const entity = new EntityClass();
       mapper(entity, itemDto);
-      entity.person = person;
 
-    
       const itemWithId = itemDto as unknown as DtoWithId;
       if (itemWithId.id) {
         entity.id = itemWithId.id;

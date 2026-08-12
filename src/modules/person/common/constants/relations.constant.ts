@@ -33,6 +33,7 @@ export const INSURER_RELATIONS = [
 
 export const AGENT_RELATIONS = [
     ...REAL_PERSON_RELATIONS.map((rel) => `realPerson.${rel}`),
+    'agency',
 ];
 
 export const PRODUCT_RELATIONS = [

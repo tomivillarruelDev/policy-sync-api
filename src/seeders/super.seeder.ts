@@ -744,6 +744,7 @@ export class SuperSeeder {
 
                 await this.claimsService.create({
                     policyId: item.policy.id,
+                    policyNumber: item.policy.policyNumber,
                     clientId: item.client.id,
                     insurerId: item.insurerId,
                     branchId: item.branch.id,

@@ -19,6 +19,7 @@ export class CreateBranchDto {
     code: string;
 
     @IsOptional()
+    @Transform(({ value }) => (!value ? undefined : value))
     @IsEnum(RiskType)
     riskType?: RiskType;
 }

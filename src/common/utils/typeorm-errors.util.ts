@@ -159,15 +159,14 @@ export function handleDBErrors(error: any): never {
 
   // Log diagnóstico para entender el formato real cuando no mapeamos el error
   try {
-    // Evitar serializar objetos enormes/cíclicos
     const diag = {
-      name: error?.name,
-      code: error?.driverError?.code ?? error?.code,
-      message: error?.driverError?.message ?? error?.message,
-      detail: error?.driverError?.detail ?? error?.detail,
-      constraint: error?.driverError?.constraint ?? error?.constraint,
-      table: error?.driverError?.table ?? error?.table,
-      schema: error?.driverError?.schema ?? error?.schema,
+      name: String(error?.name || ''),
+      code: String(error?.driverError?.code ?? error?.code ?? ''),
+      message: String(error?.driverError?.message ?? error?.message ?? ''),
+      detail: String(error?.driverError?.detail ?? error?.detail ?? ''),
+      constraint: String(error?.driverError?.constraint ?? error?.constraint ?? ''),
+      table: String(error?.driverError?.table ?? error?.table ?? ''),
+      schema: String(error?.driverError?.schema ?? error?.schema ?? ''),
     };
 
     console.error('[DB ERROR UNMAPPED]', diag);

@@ -47,36 +47,111 @@ export class ReportsService {
             .addSelect('SUM(p.sumInsured)', 'totalSumInsured')
             .getRawOne();
 
-        const totalRevenue = parseFloat(sumResult?.totalPremium || '485000');
+        const totalRevenue = parseFloat(sumResult?.totalPremium || '0');
+
+        const salesByInsurerRaw = await this.policyRepo
+            .createQueryBuilder('policy')
+            .leftJoin('policy.insurer', 'insurer')
+            .leftJoin('insurer.legalPerson', 'legalPerson')
+            .select('legalPerson.organizationName', 'name')
+            .addSelect('SUM(policy.totalPremium)', 'amount')
+            .groupBy('legalPerson.organizationName')
+            .getRawMany();
+
+        const salesByBranchRaw = await this.policyRepo
+            .createQueryBuilder('policy')
+            .leftJoin('policy.plan', 'plan')
+            .leftJoin('plan.product', 'product')
+            .leftJoin('product.branch', 'branch')
+            .select('branch.name', 'name')
+            .addSelect('SUM(policy.totalPremium)', 'amount')
+            .groupBy('branch.name')
+            .getRawMany();
+
+        const salesByAgentRaw = await this.policyRepo
+            .createQueryBuilder('policy')
+            .leftJoin('policy.agent', 'agent')
+            .leftJoin('agent.realPerson', 'realPerson')
+            .select('realPerson.firstName', 'firstName')
+            .addSelect('realPerson.lastName', 'lastName')
+            .addSelect('SUM(policy.totalPremium)', 'amount')
+            .groupBy('realPerson.firstName')
+            .addGroupBy('realPerson.lastName')
+            .orderBy('SUM(policy.totalPremium)', 'DESC')
+            .limit(10)
+            .getRawMany();
+
+        const monthlyTrendsRaw = await this.policyRepo
+            .createQueryBuilder('policy')
+            .select("EXTRACT(MONTH FROM policy.issuedDate)", 'month')
+            .addSelect("EXTRACT(YEAR FROM policy.issuedDate)", 'year')
+            .addSelect('SUM(policy.totalPremium)', 'revenue')
+            .where('policy.issuedDate IS NOT NULL')
+            .groupBy("EXTRACT(YEAR FROM policy.issuedDate)")
+            .addGroupBy("EXTRACT(MONTH FROM policy.issuedDate)")
+            .orderBy("year", "ASC")
+            .addOrderBy("month", "ASC")
+            .getRawMany();
+
+        const monthNames = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+        const trends = monthlyTrendsRaw.map(item => ({
+            month: monthNames[parseInt(item.month) - 1] || item.month,
+            revenue: parseFloat(item.revenue || '0')
+        }));
+
+        const activeUsersRaw = await this.agentRepo
+            .createQueryBuilder('agent')
+            .leftJoinAndSelect('agent.realPerson', 'realPerson')
+            .leftJoinAndSelect('realPerson.person', 'person')
+            .leftJoinAndSelect('person.emails', 'emails')
+            .where('agent.isActive = :isActive', { isActive: true })
+            .getMany();
+
+        const activeUsers = activeUsersRaw.map(agent => ({
+            name: `${agent.realPerson?.firstName || ''} ${agent.realPerson?.lastName || ''}`.trim(),
+            email: agent.realPerson?.person?.emails?.[0]?.account || '',
+            status: agent.isActive ? 'Active' : 'Inactive',
+        }));
+
+        const notifiedClaims = await this.claimRepo.count({ where: { status: 'PENDING' } });
+        const peritajeClaims = await this.claimRepo.count({ where: { status: 'IN_REVIEW' } });
+        const dictamenClaims = await this.claimRepo.count({ where: { status: 'APPROVED' } });
+        const rejectedClaims = await this.claimRepo.count({ where: { status: 'REJECTED' } });
 
         return {
             status: 'ok',
             summary: {
-                totalRevenue: totalRevenue || 485000,
-                activePolicies: activePolicies || 142,
-                totalAgents: totalAgents || 18,
+                totalRevenue,
+                activePolicies,
+                totalAgents,
                 growth: 15,
             },
-            trends: [
-                { month: 'Ene', revenue: 120000 },
-                { month: 'Feb', revenue: 190000 },
-                { month: 'Mar', revenue: 300000 },
-                { month: 'Abr', revenue: 250000 },
-                { month: 'May', revenue: 420000 },
-                { month: 'Jun', revenue: 510000 },
-            ],
+            trends,
+            salesByInsurer: salesByInsurerRaw.map(item => ({
+                name: item.name,
+                amount: parseFloat(item.amount || '0')
+            })),
+            salesByBranch: salesByBranchRaw.map(item => ({
+                name: item.name,
+                amount: parseFloat(item.amount || '0')
+            })),
             distribution: [
                 { type: 'Vehículos', percentage: 40, color: '#004aad' },
                 { type: 'Salud', percentage: 30, color: '#0284c7' },
                 { type: 'Vida', percentage: 20, color: '#6366f1' },
                 { type: 'Patrimonial', percentage: 10, color: '#38bdf8' },
             ],
-            performance: [
-                { name: 'Carlos Mendoza', sales: 145000 },
-                { name: 'María Fernanda Ríos', sales: 120000 },
-                { name: 'Jorge Alarcón', sales: 98000 },
-                { name: 'Lucía Benítez', sales: 84000 },
-            ],
+            performance: salesByAgentRaw.map(item => ({
+                name: `${item.firstName} ${item.lastName}`.trim(),
+                sales: parseFloat(item.amount || '0')
+            })),
+            claims: {
+                notified: notifiedClaims,
+                peritaje: peritajeClaims,
+                dictamen: dictamenClaims,
+                rejected: rejectedClaims,
+            },
+            activeUsers,
             totalPolicies,
             totalClaims,
             totalInsurers,
@@ -89,19 +164,19 @@ export class ReportsService {
     async getFinancial() {
         const cashInResult = await this.cashFlowRepo
             .createQueryBuilder('c')
-            .where('c.type = :type', { type: 'IN' })
+            .where('c.type IN (:...types)', { types: ['IN', 'INCOME'] })
             .select('SUM(c.amount)', 'total')
             .getRawOne();
 
         const cashOutResult = await this.cashFlowRepo
             .createQueryBuilder('c')
-            .where('c.type = :type', { type: 'OUT' })
+            .where('c.type IN (:...types)', { types: ['OUT', 'EXPENSE'] })
             .select('SUM(c.amount)', 'total')
             .getRawOne();
 
         const commissionsPaidResult = await this.commissionRepo
             .createQueryBuilder('com')
-            .where('com.status = :status', { status: 'LIQUIDADO' })
+            .where('com.status IN (:...statuses)', { statuses: ['PAID', 'LIQUIDADO'] })
             .select('SUM(com.commissionAmount)', 'total')
             .getRawOne();
 
@@ -126,9 +201,9 @@ export class ReportsService {
 
     async getClaimsSummary() {
         const totalClaims = await this.claimRepo.count();
-        const pendingClaims = await this.claimRepo.count({ where: { status: 'EN PROCESO' } });
-        const completedClaims = await this.claimRepo.count({ where: { status: 'COMPLETADO' } });
-        const liquidatedClaims = await this.claimRepo.count({ where: { status: 'LIQUIDADO' } });
+        const pendingClaims = await this.claimRepo.count({ where: { status: 'PENDING' } });
+        const completedClaims = await this.claimRepo.count({ where: { status: 'APPROVED' } });
+        const liquidatedClaims = await this.claimRepo.count({ where: { status: 'PAID' } });
 
         const amountsResult = await this.claimRepo
             .createQueryBuilder('c')
@@ -149,8 +224,10 @@ export class ReportsService {
 
     async getSalesPerformance() {
         const totalLeads = await this.saleRepo.count();
-        const wonLeads = await this.saleRepo.count({ where: { stage: 'CLIENTE EXISTENTE' } });
-        const inProgressLeads = await this.saleRepo.count({ where: { stage: 'ASIGNADO' } });
+        const wonLeads = await this.saleRepo.count({ where: { stage: 'CLOSED_WON' } });
+        const inProgressLeads = await this.saleRepo.createQueryBuilder('s')
+            .where('s.stage IN (:...stages)', { stages: ['PROSPECT', 'CONTACTED', 'PROPOSAL_SENT'] })
+            .getCount();
 
         const salesValueResult = await this.saleRepo
             .createQueryBuilder('s')

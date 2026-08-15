@@ -77,6 +77,8 @@ export class CreateClaimDto {
 
     @IsOptional()
     @IsString()
+    // Acepta tambien el vocabulario legacy (PENDING, PAID, ...): el service
+    // lo normaliza a los estados del mapa antes de guardar.
     status?: string;
 
     @IsOptional()

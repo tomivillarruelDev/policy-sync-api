@@ -124,6 +124,7 @@ export class CashFlowService extends BaseService<CashFlow, CashFlowDto> {
             agencyId: entity.agency?.id ?? entity.agencyId ?? null,
             settlementId: entity.settlement?.id ?? entity.settlementId ?? null,
             settlementNumber: entity.settlement?.settlementNumber ?? null,
+            createdByName: entity.audit?.createdByName ?? null,
         }, { excludeExtraneousValues: true });
     }
 }

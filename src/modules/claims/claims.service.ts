@@ -6,6 +6,7 @@ import { plainToInstance } from 'class-transformer';
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
 import { syncRelationIds } from 'src/common/utils/relation-sync.util';
+import { ClaimStatus, normalizeClaimStatus } from './enums/claim-status.enum';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
@@ -48,7 +49,7 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
                 ...createDto,
                 claimNumber,
                 policyNumber,
-                status: createDto.status || 'EN PROCESO',
+                status: normalizeClaimStatus(createDto.status) || ClaimStatus.IN_PROGRESS,
                 amountApproved: createDto.amountApproved || 0,
             });
 
@@ -103,6 +104,9 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
             if (!entity) throw new NotFoundException(`Claim with id ${id} not found`);
 
             Object.assign(entity, updateDto);
+            if (updateDto.status !== undefined) {
+                entity.status = normalizeClaimStatus(updateDto.status) ?? entity.status;
+            }
             syncRelationIds(entity, updateDto, {
                 policyId: 'policy',
                 clientId: 'client',
@@ -142,6 +146,7 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
             insurerName: insurerCalculated,
             branchName: branchCalculated,
             policyNumber: policyCalculated,
+            createdByName: entity.audit?.createdByName ?? null,
         }, { excludeExtraneousValues: true });
     }
 }

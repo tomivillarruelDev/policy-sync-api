@@ -46,6 +46,10 @@ export class ClaimDto {
     @Expose()
     insuredRiskId: string;
 
+    // "Creado por" es columna del listado de Siniestros en el mapa de módulos.
+    @Expose()
+    createdByName: string;
+
     @Expose()
     incidentDate: Date;
 

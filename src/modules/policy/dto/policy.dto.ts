@@ -35,6 +35,10 @@ export class PolicyDto {
     @Expose()
     groupId: string;
 
+    // "Grupo" es columna del listado de Pólizas en el mapa de módulos.
+    @Expose()
+    groupName: string;
+
     @Expose()
     referrerId: string;
 
@@ -104,6 +108,12 @@ export class PolicyDto {
     numberOfInstallments: number;
 
     // --- Child Arrays (plain objects, mapeados en toDto) ---
+    /** Patente del primer vehículo asegurado. "Placa" es columna del listado
+     *  de Pólizas en el mapa de módulos, y sacarla del array anidado en cada
+     *  fila obligaría a la tabla a conocer la estructura de riesgo. */
+    @Expose()
+    plate: string;
+
     @Expose()
     insuredVehicles: any[];
 

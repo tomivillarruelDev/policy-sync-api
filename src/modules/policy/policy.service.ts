@@ -246,6 +246,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       branchId: entity.plan?.product?.branch?.id,
       previousPolicyId: entity.previousPolicy?.id,
       groupId: entity.group?.id,
+      groupName: entity.group?.name,
+      plate: entity.insuredVehicles?.[0]?.plate ?? null,
       referrerId: entity.referrer?.id,
       referrerName: entity.referrerName,
 

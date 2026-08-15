@@ -4,6 +4,7 @@ import { Policy } from 'src/modules/policy/entities/policy.entity';
 import { Client } from 'src/modules/clients/entities/client.entity';
 import { Insurer } from 'src/modules/insurer/entities/insurer.entity';
 import { Branch } from 'src/modules/branch/entities/branch.entity';
+import { ClaimStatus } from '../enums/claim-status.enum';
 
 @Entity('claims')
 export class Claim {
@@ -90,7 +91,9 @@ export class Claim {
     @Column({ name: 'amount_approved', type: 'numeric', precision: 10, scale: 2, default: 0 })
     amountApproved: number;
 
-    @Column({ name: 'status', default: 'PENDING' })
+    // Codigo neutro; el texto visible sale de i18n (En Proceso / Completado /
+    // Liquidado), que es como los lista el mapa de modulos.
+    @Column({ name: 'status', default: ClaimStatus.IN_PROGRESS })
     status: string;
 
     @Column({ name: 'description', type: 'text', nullable: true })

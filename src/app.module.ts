@@ -1,4 +1,7 @@
 import { Module } from '@nestjs/common';
+import { APP_INTERCEPTOR } from '@nestjs/core';
+import { RequestContextInterceptor } from './common/interceptors/request-context.interceptor';
+import { AuditSubscriber } from './common/subscribers/audit.subscriber';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { ConfigModule, ConfigService } from '@nestjs/config';
@@ -76,6 +79,12 @@ import { ContractModule } from './modules/contract/contract.module';
     ContractModule,
   ],
   controllers: [AppController],
-  providers: [AppService],
+  providers: [
+    AppService,
+    // Deja el usuario autenticado en el contexto de la request para que
+    // AuditSubscriber pueda registrar quién crea y quién modifica.
+    { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
+    AuditSubscriber,
+  ],
 })
 export class AppModule { }

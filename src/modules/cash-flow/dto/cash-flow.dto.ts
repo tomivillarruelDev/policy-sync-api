@@ -57,4 +57,8 @@ export class CashFlowDto {
 
     @Expose()
     settlementNumber: string;
+
+    // "Usuario" es columna del listado de Caja en el mapa de módulos.
+    @Expose()
+    createdByName: string;
 }

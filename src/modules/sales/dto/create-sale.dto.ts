@@ -6,6 +6,20 @@ export class CreateSaleDto {
     @IsString()
     saleCode?: string;
 
+    // Ubicacion y seguimiento del prospecto (columnas del listado de CRM).
+    @IsOptional()
+    @IsUUID()
+    countryId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    stateId?: string;
+
+    @IsOptional()
+    @IsDate()
+    @Type(() => Date)
+    contactDate?: Date;
+
     @IsOptional()
     @IsUUID()
     clientId?: string;

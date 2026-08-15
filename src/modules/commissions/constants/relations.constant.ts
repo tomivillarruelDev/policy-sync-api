@@ -5,6 +5,7 @@ export const COMMISSION_RELATIONS = [
     'insurer',
     'insurer.legalPerson',
     'settlement',
+    'contract',
 ];
 
 export const COMMISSION_SETTLEMENT_RELATIONS = [

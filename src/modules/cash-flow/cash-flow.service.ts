@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { syncRelationIds } from 'src/common/utils/relation-sync.util';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
@@ -91,6 +92,13 @@ export class CashFlowService extends BaseService<CashFlow, CashFlowDto> {
             if (!entity) throw new NotFoundException(`CashFlow with id ${id} not found`);
 
             Object.assign(entity, updateDto);
+            syncRelationIds(entity, updateDto, {
+                policyId: 'policy',
+                agentId: 'agent',
+                insurerId: 'insurer',
+                agencyId: 'agency',
+                settlementId: 'settlement',
+            });
             await repo.save(entity);
             await qr.commitTransaction();
         } catch (error) {
@@ -112,6 +120,10 @@ export class CashFlowService extends BaseService<CashFlow, CashFlowDto> {
             agentName: agentCalculated,
             insurerName: insurerCalculated,
             policyNumber: policyCalculated,
+            agencyName: entity.agency?.name || entity.agencyName || 'N/A',
+            agencyId: entity.agency?.id ?? entity.agencyId ?? null,
+            settlementId: entity.settlement?.id ?? entity.settlementId ?? null,
+            settlementNumber: entity.settlement?.settlementNumber ?? null,
         }, { excludeExtraneousValues: true });
     }
 }

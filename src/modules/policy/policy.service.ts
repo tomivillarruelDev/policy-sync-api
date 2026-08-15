@@ -178,6 +178,45 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   }
 
 
+  /**
+   * Listado liviano para poblar selects de póliza (siniestros, comisiones,
+   * caja, renovaciones).
+   *
+   * `findAllPaginated` trae la póliza entera con todas sus relaciones: unos
+   * 2 MB y varios segundos para mil registros. Los formularios patcheaban su
+   * valor antes de que llegaran las opciones, así que el select quedaba vacío
+   * y la póliza parecía no estar asociada. Acá se traen sólo id, número y
+   * nombre del cliente.
+   */
+  async getDropdownOptions() {
+    const policies = await this.policyRepository.createQueryBuilder('policy')
+      .leftJoin('policy.client', 'client')
+      .leftJoin('client.realPerson', 'realPerson')
+      .select([
+        'policy.id',
+        'policy.policyNumber',
+        'client.id',
+        'realPerson.id',
+        'realPerson.firstName',
+        'realPerson.lastName',
+      ])
+      .orderBy('policy.policyNumber', 'ASC')
+      .getMany();
+
+    return policies.map(policy => {
+      const realPerson: any = (policy as any).client?.realPerson;
+      const clientName = realPerson
+        ? `${realPerson.firstName || ''} ${realPerson.lastName || ''}`.trim()
+        : '';
+
+      return {
+        id: policy.id,
+        policyNumber: policy.policyNumber,
+        clientName: clientName || null,
+      };
+    });
+  }
+
   async remove(id: string): Promise<void> {
     const policy = await this.policyRepository.findOne({ where: { id } });
     if (!policy) {
@@ -256,6 +295,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       windowBars: p.windowBars,
       buildingFireSum: p.buildingFireSum,
       contentFireSum: p.contentFireSum,
+      theftSum: p.theftSum,
       cityId: p.city?.id || null,
       stateId: p.city?.state?.id || null,
       countryId: p.city?.state?.country?.id || null,

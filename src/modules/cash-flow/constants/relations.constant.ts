@@ -4,4 +4,6 @@ export const CASH_FLOW_RELATIONS = [
     'insurer',
     'insurer.legalPerson',
     'policy',
+    'agency',
+    'settlement',
 ];

@@ -6,7 +6,7 @@ import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { CreateCommissionSettlementDto } from './dto/create-commission-settlement.dto';
 import { UpdateCommissionSettlementDto } from './dto/update-commission-settlement.dto';
 
-@Controller('commission')
+@Controller(['commission', 'commissions'])
 export class CommissionsController {
     constructor(private readonly service: CommissionsService) {}
 
@@ -23,22 +23,11 @@ export class CommissionsController {
         return this.service.findAll();
     }
 
-    @Get(':id')
-    findOne(@Param('id') id: string) {
-        return this.service.findOne(id);
-    }
-
-    @Patch(':id')
-    update(@Param('id') id: string, @Body() updateDto: UpdateCommissionDto) {
-        return this.service.update(id, updateDto);
-    }
-
-    @Delete(':id')
-    remove(@Param('id') id: string) {
-        return this.service.remove(id);
-    }
-
-    // Settlements
+    // ─── Liquidaciones ───
+    //
+    // Van ANTES de las rutas ':id'. Nest resuelve por orden de declaracion:
+    // si ':id' se declara primero, captura la palabra "settlements" y la
+    // intenta parsear como uuid, y el Historial de Liquidaciones responde 500.
 
     @Post('settlements')
     createSettlement(@Body() createDto: CreateCommissionSettlementDto) {
@@ -63,5 +52,22 @@ export class CommissionsController {
     @Delete('settlements/:id')
     removeSettlement(@Param('id') id: string) {
         return this.service.removeSettlement(id);
+    }
+
+    // ─── Comisiones por id ───
+
+    @Get(':id')
+    findOne(@Param('id') id: string) {
+        return this.service.findOne(id);
+    }
+
+    @Patch(':id')
+    update(@Param('id') id: string, @Body() updateDto: UpdateCommissionDto) {
+        return this.service.update(id, updateDto);
+    }
+
+    @Delete(':id')
+    remove(@Param('id') id: string) {
+        return this.service.remove(id);
     }
 }

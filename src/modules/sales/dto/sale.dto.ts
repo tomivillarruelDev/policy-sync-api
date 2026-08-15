@@ -8,6 +8,21 @@ export class SaleDto {
     saleCode: string;
 
     @Expose()
+    countryId: string;
+
+    @Expose()
+    countryName: string;
+
+    @Expose()
+    stateId: string;
+
+    @Expose()
+    stateName: string;
+
+    @Expose()
+    contactDate: Date;
+
+    @Expose()
     clientId: string;
 
     @Expose()

@@ -59,7 +59,7 @@ export class Quotation {
     @Column({ name: 'valid_until', type: 'timestamp' })
     validUntil: Date;
 
-    @Column({ name: 'status', default: 'BORRADOR' })
+    @Column({ name: 'status', default: 'DRAFT' })
     status: string;
 
     @Column({ name: 'notes', type: 'text', nullable: true })

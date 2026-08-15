@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { syncRelationIds } from 'src/common/utils/relation-sync.util';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
@@ -100,6 +101,13 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
             if (!entity) throw new NotFoundException(`Commission with id ${id} not found`);
 
             Object.assign(entity, updateDto);
+            syncRelationIds(entity, updateDto, {
+                policyId: 'policy',
+                agentId: 'agent',
+                insurerId: 'insurer',
+                contractId: 'contract',
+                settlementId: 'settlement',
+            });
             if (updateDto.premiumAmount !== undefined || updateDto.percentage !== undefined) {
                 const prem = updateDto.premiumAmount ?? entity.premiumAmount;
                 const perc = updateDto.percentage ?? entity.percentage;
@@ -127,6 +135,10 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
             agentName: agentCalculated,
             insurerName: insurerCalculated,
             policyNumber: policyCalculated,
+            contractId: entity.contract?.id ?? entity.contractId ?? null,
+            contractNumber: entity.contract?.contractNumber ?? null,
+            settlementId: entity.settlement?.id ?? entity.settlementId ?? null,
+            settlementNumber: entity.settlement?.settlementNumber ?? null,
         }, { excludeExtraneousValues: true });
     }
 
@@ -204,6 +216,10 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
         if (!entity) throw new NotFoundException(`CommissionSettlement with id ${id} not found`);
 
         Object.assign(entity, updateDto);
+        syncRelationIds(entity, updateDto, {
+            insurerId: 'insurer',
+            agentId: 'agent',
+        });
         try {
             await this.settlementsRepository.save(entity);
         } catch (error) {

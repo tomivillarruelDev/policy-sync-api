@@ -52,4 +52,13 @@ export class CreateCashFlowDto {
     @IsOptional()
     @IsString()
     agencyName?: string;
+
+    @IsOptional()
+    @IsUUID()
+    agencyId?: string;
+
+    // Liquidacion de comisiones que origina el egreso.
+    @IsOptional()
+    @IsUUID()
+    settlementId?: string;
 }

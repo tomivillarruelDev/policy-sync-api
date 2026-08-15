@@ -4,7 +4,7 @@ import { CreateCashFlowDto } from './dto/create-cash-flow.dto';
 import { UpdateCashFlowDto } from './dto/update-cash-flow.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
-@Controller('boxmovements')
+@Controller(['boxmovements', 'cash-flow'])
 export class CashFlowController {
     constructor(private readonly service: CashFlowService) {}
 

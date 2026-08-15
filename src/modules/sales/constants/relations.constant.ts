@@ -4,4 +4,6 @@ export const SALE_RELATIONS = [
     'agent',
     'agent.realPerson',
     'branch',
+    'country',
+    'state',
 ];

@@ -42,4 +42,19 @@ export class CommissionDto {
 
     @Expose()
     paymentDate: Date;
+
+    // Contrato del agente que define el porcentaje aplicado.
+    @Expose()
+    contractId: string;
+
+    @Expose()
+    contractNumber: string;
+
+    // Liquidacion a la que pertenece la comision. Es el ultimo eslabon de la
+    // cadena prima -> comision -> liquidacion del mapa de modulos.
+    @Expose()
+    settlementId: string;
+
+    @Expose()
+    settlementNumber: string;
 }

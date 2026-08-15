@@ -18,6 +18,15 @@ export class CreateCommissionDto {
     @IsUUID()
     insurerId?: string;
 
+    // Contrato del agente que define el porcentaje aplicado.
+    @IsOptional()
+    @IsUUID()
+    contractId?: string;
+
+    @IsOptional()
+    @IsUUID()
+    settlementId?: string;
+
     @IsOptional()
     @IsString()
     policyNumber?: string;

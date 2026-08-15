@@ -44,6 +44,9 @@ export class ClaimDto {
     branchName: string;
 
     @Expose()
+    insuredRiskId: string;
+
+    @Expose()
     incidentDate: Date;
 
     @Expose()

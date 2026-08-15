@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { syncRelationIds } from 'src/common/utils/relation-sync.util';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
@@ -102,6 +103,13 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
             if (!entity) throw new NotFoundException(`Claim with id ${id} not found`);
 
             Object.assign(entity, updateDto);
+            syncRelationIds(entity, updateDto, {
+                policyId: 'policy',
+                clientId: 'client',
+                reclamanteId: 'reclamante',
+                insurerId: 'insurer',
+                branchId: 'branch',
+            });
             await repo.save(entity);
             await qr.commitTransaction();
         } catch (error) {

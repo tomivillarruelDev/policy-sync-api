@@ -12,6 +12,7 @@ import { PersonModule } from './modules/person/person.module';
 import { InsurerModule } from './modules/insurer/insurer.module';
 import { ProductModule } from './modules/product/product.module';
 import { PlanModule } from './modules/plan/plan.module';
+import { RiderModule } from './modules/rider/rider.module';
 import { PolicyModule } from './modules/policy/policy.module';
 import { AgentModule } from './modules/agent/agent.module';
 import { BranchModule } from './modules/branch/branch.module';
@@ -57,6 +58,7 @@ import { ContractModule } from './modules/contract/contract.module';
     InsurerModule,
     ProductModule,
     PlanModule,
+    RiderModule,
     PolicyModule,
     AgentModule,
     BranchModule,

@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { syncRelationIds } from 'src/common/utils/relation-sync.util';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
@@ -38,7 +39,7 @@ export class SalesService extends BaseService<Sale, SaleDto> {
             const entity = repo.create({
                 ...createDto,
                 saleCode,
-                stage: createDto.stage || 'ASIGNADO',
+                stage: createDto.stage || 'PROSPECT',
                 probability: createDto.probability ?? 50,
                 estimatedValue: createDto.estimatedValue ?? 0,
             });
@@ -94,6 +95,13 @@ export class SalesService extends BaseService<Sale, SaleDto> {
             if (!entity) throw new NotFoundException(`Lead/Sale with id ${id} not found`);
 
             Object.assign(entity, updateDto);
+            syncRelationIds(entity, updateDto, {
+                clientId: 'client',
+                agentId: 'agent',
+                branchId: 'branch',
+                countryId: 'country',
+                stateId: 'state',
+            });
             await repo.save(entity);
             await qr.commitTransaction();
         } catch (error) {
@@ -122,6 +130,10 @@ export class SalesService extends BaseService<Sale, SaleDto> {
             clientName: clientCalculated,
             agentName: agentCalculated,
             branchName: branchCalculated,
+            countryId: entity.country?.id ?? entity.countryId ?? null,
+            countryName: entity.country?.name ?? null,
+            stateId: entity.state?.id ?? entity.stateId ?? null,
+            stateName: entity.state?.name ?? null,
         }, { excludeExtraneousValues: true });
     }
 }

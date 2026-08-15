@@ -33,6 +33,11 @@ export class PolicyController {
     return this.policyService.findLatest(10);
   }
 
+  @Get('dropdown')
+  getDropdown() {
+    return this.policyService.getDropdownOptions();
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.policyService.findOne(id);

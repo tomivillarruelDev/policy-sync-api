@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { syncRelationIds } from 'src/common/utils/relation-sync.util';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
@@ -38,7 +39,7 @@ export class QuotationsService extends BaseService<Quotation, QuotationDto> {
             const entity = repo.create({
                 ...createDto,
                 quotationNumber,
-                status: createDto.status || 'BORRADOR',
+                status: createDto.status || 'DRAFT',
             });
 
             const saved = await repo.save(entity);
@@ -92,6 +93,12 @@ export class QuotationsService extends BaseService<Quotation, QuotationDto> {
             if (!entity) throw new NotFoundException(`Quotation with id ${id} not found`);
 
             Object.assign(entity, updateDto);
+            syncRelationIds(entity, updateDto, {
+                clientId: 'client',
+                insurerId: 'insurer',
+                branchId: 'branch',
+                productId: 'product',
+            });
             await repo.save(entity);
             await qr.commitTransaction();
         } catch (error) {

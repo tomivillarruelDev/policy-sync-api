@@ -48,4 +48,13 @@ export class CashFlowDto {
 
     @Expose()
     agencyName: string;
+
+    @Expose()
+    agencyId: string;
+
+    @Expose()
+    settlementId: string;
+
+    @Expose()
+    settlementNumber: string;
 }

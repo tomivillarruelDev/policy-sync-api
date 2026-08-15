@@ -3,6 +3,7 @@ import { AuditableEntity } from 'src/common/entities/auditable.entity';
 import { Policy } from 'src/modules/policy/entities/policy.entity';
 import { Agent } from 'src/modules/agent/entities/agent.entity';
 import { Insurer } from 'src/modules/insurer/entities/insurer.entity';
+import { Contract } from 'src/modules/contract/entities/contract.entity';
 import { CommissionSettlement } from './commission-settlement.entity';
 
 @Entity('commissions')
@@ -60,6 +61,16 @@ export class Commission {
 
     @Column({ name: 'payment_date', type: 'timestamp', nullable: true })
     paymentDate: Date;
+
+    /** Contrato del agente que define el porcentaje aplicado.
+     *  El mapa de modulos define la comision como
+     *  Prima x Producto/Ramo x Contrato/Nivel del agente. */
+    @Column({ name: 'contract_id', type: 'uuid', nullable: true })
+    contractId: string;
+
+    @ManyToOne(() => Contract, { nullable: true, onDelete: 'SET NULL' })
+    @JoinColumn({ name: 'contract_id' })
+    contract: Contract;
 
     @Column({ name: 'settlement_id', type: 'uuid', nullable: true })
     settlementId: string;

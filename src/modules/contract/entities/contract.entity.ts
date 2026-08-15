@@ -2,6 +2,7 @@ import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, OneToMan
 import { AuditableEntity } from 'src/common/entities/auditable.entity';
 import { Agent } from '../../agent/entities/agent.entity';
 import { Agency } from '../../agency/entities/agency.entity';
+import { Insurer } from '../../insurer/entities/insurer.entity';
 import { ContractLevel } from './contract-level.entity';
 
 @Entity('agent_contracts')
@@ -28,6 +29,10 @@ export class Contract {
 
   @Column({ name: 'insurer_id', type: 'uuid', nullable: true })
   insurerId: string | null;
+
+  @ManyToOne(() => Insurer, { nullable: true })
+  @JoinColumn({ name: 'insurer_id' })
+  insurer: Insurer | null;
 
   @Column({ name: 'start_date', type: 'date' })
   startDate: string;

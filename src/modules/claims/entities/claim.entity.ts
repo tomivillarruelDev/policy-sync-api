@@ -69,6 +69,15 @@ export class Claim {
     @Column({ name: 'policy_number', nullable: true })
     policyNumber: string;
 
+    /**
+     * Bien afectado dentro de la póliza (vehículo, inmueble o integrante).
+     * Es polimórfico entre las tres tablas de riesgo, y admite el centinela
+     * 'GLOBAL' cuando el siniestro no apunta a un bien específico, así que se
+     * guarda como texto y no como FK.
+     */
+    @Column({ name: 'insured_risk_id', nullable: true })
+    insuredRiskId: string;
+
     @Column({ name: 'incident_date', type: 'timestamp' })
     incidentDate: Date;
 
@@ -81,7 +90,7 @@ export class Claim {
     @Column({ name: 'amount_approved', type: 'numeric', precision: 10, scale: 2, default: 0 })
     amountApproved: number;
 
-    @Column({ name: 'status', default: 'EN PROCESO' })
+    @Column({ name: 'status', default: 'PENDING' })
     status: string;
 
     @Column({ name: 'description', type: 'text', nullable: true })

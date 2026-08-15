@@ -4,7 +4,7 @@ import { CreateSaleDto } from './dto/create-sale.dto';
 import { UpdateSaleDto } from './dto/update-sale.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
-@Controller('sales/leads')
+@Controller(['sales/leads', 'sales'])
 export class SalesController {
     constructor(private readonly service: SalesService) {}
 

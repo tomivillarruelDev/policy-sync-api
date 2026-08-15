@@ -34,6 +34,12 @@ export class CreateClaimDto {
     @IsUUID()
     branchId?: string;
 
+    // Bien afectado dentro de la póliza. Admite el centinela 'GLOBAL', por eso
+    // se valida como string y no como UUID.
+    @IsOptional()
+    @IsString()
+    insuredRiskId?: string;
+
     @IsOptional()
     @IsString()
     clientName?: string;

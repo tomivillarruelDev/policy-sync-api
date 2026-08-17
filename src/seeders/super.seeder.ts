@@ -770,6 +770,7 @@ export class SuperSeeder {
         // 8.1 Comisiones
         for (const item of createdPolicyEntities) {
             try {
+                const estadoComision = faker.helpers.arrayElement(['PENDING', 'PAID', 'PAID', 'CANCELLED']);
                 await this.commissionsService.create({
                     policyId: item.policy.id,
                     agentId: item.agent.id,
@@ -779,8 +780,13 @@ export class SuperSeeder {
                     contractId: contractsByAgent.get(item.agent.id),
                     premiumAmount: item.totalPremium,
                     percentage: item.commissionPercentage,
-                    status: faker.helpers.arrayElement(['PENDING', 'PAID', 'PAID', 'CANCELLED']),
+                    status: estadoComision,
                     dueDate: item.issuedDate,
+                    // Una comisión cobrada tiene que tener fecha de pago: sin
+                    // esto quedaban 479 comisiones "pagadas" con el campo vacío.
+                    paymentDate: estadoComision === 'PAID'
+                        ? faker.date.between({ from: item.issuedDate, to: new Date() })
+                        : undefined,
                 });
             } catch (e) { this.contarFallo('comisiones', e); }
         }
@@ -808,7 +814,13 @@ export class SuperSeeder {
                             notes: `Liquidación mensual de comisiones correspondiente a pólizas emitidas.`,
                         });
                         for (const c of subset) {
-                            await commRepo.update(c.id, { settlementId: settlement.id, status: 'SETTLED' });
+                            // Al liquidarse queda pagada, así que lleva la fecha
+                            // de la liquidación como fecha de pago.
+                            await commRepo.update(c.id, {
+                                settlementId: settlement.id,
+                                status: 'SETTLED',
+                                paymentDate: settlement.settlementDate,
+                            });
                         }
                     }
                 }

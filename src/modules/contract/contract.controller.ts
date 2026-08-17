@@ -23,8 +23,8 @@ export class ContractController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() body: any) {
-    return this.contractService.update(id, body);
+  update(@Param('id') id: string, @Body() updateContractDto: UpdateContractDto) {
+    return this.contractService.update(id, updateContractDto);
   }
 
   @Delete(':id')

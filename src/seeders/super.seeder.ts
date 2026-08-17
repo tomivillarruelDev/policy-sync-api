@@ -6,6 +6,7 @@ import { faker } from '@faker-js/faker';
 import { InsurerService } from '../modules/insurer/insurer.service';
 import { ProductService } from '../modules/product/product.service';
 import { PlanService } from '../modules/plan/plan.service';
+import { RiderService } from '../modules/rider/rider.service';
 import { RealPersonService } from '../modules/person/services/real-person.service';
 import { AgentService } from '../modules/agent/agent.service';
 import { PolicyService } from '../modules/policy/policy.service';
@@ -160,11 +161,43 @@ const sanitizeEmail = (str: string): string => {
 export class SuperSeeder {
     private readonly logger = new Logger(SuperSeeder.name);
 
+    /**
+     * Fallos por sección, con un ejemplo del motivo.
+     *
+     * El seeder envolvía cada creación en `catch (e) {}`, así que un DTO que
+     * rechazaba un campo hacía desaparecer el registro sin dejar rastro y el
+     * seeder terminaba diciendo "completado con éxito". Acá se acumulan y se
+     * imprimen al final.
+     */
+    private readonly fallos = new Map<string, { total: number; ejemplo: string }>();
+
+    private contarFallo(seccion: string, error: any): void {
+        const motivo = Array.isArray(error?.response?.message)
+            ? error.response.message.join(', ')
+            : error?.response?.message || error?.message || String(error);
+
+        const actual = this.fallos.get(seccion);
+        if (actual) actual.total++;
+        else this.fallos.set(seccion, { total: 1, ejemplo: motivo });
+    }
+
+    private reportarFallos(): void {
+        if (this.fallos.size === 0) {
+            this.logger.log('✅ Sin registros descartados.');
+            return;
+        }
+        this.logger.warn('⚠️  Registros descartados durante el seeding:');
+        for (const [seccion, { total, ejemplo }] of this.fallos) {
+            this.logger.warn(`   ${seccion}: ${total} — ej: ${ejemplo}`);
+        }
+    }
+
     constructor(
         private readonly insurerService: InsurerService,
         private readonly branchService: BranchService,
         private readonly productService: ProductService,
         private readonly planService: PlanService,
+        private readonly riderService: RiderService,
         private readonly realPersonService: RealPersonService,
         private readonly clientsService: ClientsService,
         private readonly agentService: AgentService,
@@ -316,7 +349,7 @@ export class SuperSeeder {
                         insurerId: branch.insurerId,
                     });
                     products.push({ ...product, branch });
-                } catch (e) { }
+                } catch (e) { this.contarFallo('productos', e); }
             }
         }
 
@@ -333,9 +366,39 @@ export class SuperSeeder {
                         productId: product.id,
                     });
                     plans.push({ ...plan, product });
-                } catch (e) { }
+                } catch (e) { this.contarFallo('planes', e); }
             }
         }
+
+        // 4.2 COBERTURAS ADICIONALES (RIDERS)
+        // Cuelgan del Producto, al mismo nivel que el Plan, segun la jerarquia
+        // Aseguradora -> Ramo -> Producto -> Coberturas Adicionales / Plan.
+        this.logger.log(`🧩 Creando Coberturas Adicionales del catalogo...`);
+        const RIDER_TYPES = [
+            { name: 'Auxilio Mecanico 24hs', description: 'Remolque y asistencia en ruta las 24 horas.', defaultPrice: 1200 },
+            { name: 'Auto Sustituto', description: 'Vehiculo de reemplazo mientras dura la reparacion.', defaultPrice: 2400 },
+            { name: 'Cristales Completos', description: 'Reposicion de parabrisas, luneta y ventanillas.', defaultPrice: 1800 },
+            { name: 'Granizo y Fenomenos Climaticos', description: 'Cobertura por danos de granizo, viento e inundacion.', defaultPrice: 3200 },
+            { name: 'Responsabilidad Civil Ampliada', description: 'Extension del limite de responsabilidad frente a terceros.', defaultPrice: 2800 },
+            { name: 'Robo de Contenido', description: 'Cubre el contenido del inmueble ante robo con violencia.', defaultPrice: 2100 },
+        ];
+        const riders: any[] = [];
+        for (const product of products) {
+            for (const riderDef of faker.helpers.arrayElements(RIDER_TYPES, faker.number.int({ min: 2, max: 4 }))) {
+                try {
+                    const rider = await this.riderService.create({
+                        name: riderDef.name,
+                        description: riderDef.description,
+                        defaultPrice: riderDef.defaultPrice,
+                        productId: product.id,
+                    });
+                    riders.push({ ...rider, product });
+                } catch (e) {
+                    this.contarFallo('riders', e);
+                }
+            }
+        }
+        this.logger.log(`   ${riders.length} coberturas adicionales creadas.`);
 
         // 4.5 AGENCIAS Y CUENTAS / GRUPOS DE CLIENTES
         this.logger.log(`🏢 Creando Agencias y Cuentas/Grupos...`);
@@ -350,7 +413,7 @@ export class SuperSeeder {
             try {
                 const agency = await this.agencyService.create(ag);
                 agencies.push(agency);
-            } catch (e) { }
+            } catch (e) { this.contarFallo('agencias', e); }
         }
 
         const realGroupsData = [
@@ -365,12 +428,14 @@ export class SuperSeeder {
             try {
                 const group = await this.accountGroupService.create(grp);
                 accountGroups.push(group);
-            } catch (e) { }
+            } catch (e) { this.contarFallo('cuentas/grupos', e); }
         }
 
         // 5. AGENTES REALES
         this.logger.log(`🧑‍💼 [5/7] Generando ${NUM_AGENTS} Agentes de Seguros...`);
         const agents: any[] = [];
+        /** agentId -> contractId, para enlazar cada comisión con su contrato. */
+        const contractsByAgent = new Map<string, string>();
         for (let m = 0; m < NUM_AGENTS; m++) {
             const firstName = faker.helpers.arrayElement(SPANISH_FIRST_NAMES);
             const lastName = faker.helpers.arrayElement(SPANISH_LAST_NAMES);
@@ -394,7 +459,7 @@ export class SuperSeeder {
             if (insurers.length > 0) {
                 const insurer = faker.helpers.arrayElement(insurers);
                 try {
-                    await this.contractService.create({
+                    const contract = await this.contractService.create({
                         contractNumber: `CTR-${agentCode}`,
                         agentId: agent.id,
                         agencyId: selectedAgency?.id,
@@ -405,7 +470,10 @@ export class SuperSeeder {
                             { levelName: 'Nivel Junior Asistente', commissionPercentage: 8 },
                         ],
                     } as any);
-                } catch (e) { }
+                    // El contrato define el % de comisión del agente, así que se
+                    // guarda para enlazarlo desde cada comisión (ver mapa §3.5).
+                    contractsByAgent.set(agent.id, (contract as any)?.id);
+                } catch (e) { this.contarFallo('contratos de agente', e); }
             }
         }
 
@@ -655,6 +723,19 @@ export class SuperSeeder {
                     dependents,
                     beneficiaries,
                     installments,
+                    // Coberturas adicionales tomadas del catálogo del producto
+                    // de esta póliza, enlazadas por riderId. El nombre viaja
+                    // igual porque queda desnormalizado como histórico.
+                    additionalCoverages: faker.helpers
+                        .arrayElements(
+                            riders.filter(r => r.product?.id === planObj.product?.id),
+                            faker.number.int({ min: 0, max: 2 }),
+                        )
+                        .map(r => ({
+                            riderId: r.id,
+                            coverageName: r.name,
+                            insuredValue: Number(r.defaultPrice) || 0,
+                        })),
                 } as any);
 
                 if (createdPolicy && Math.random() < 0.15) {
@@ -668,7 +749,7 @@ export class SuperSeeder {
                             effectiveDate: new Date(),
                             premiumImpact: faker.number.int({ min: 50, max: 300 }),
                         });
-                    } catch (e) { }
+                    } catch (e) { this.contarFallo('polizas (hijos)', e); }
                 }
                 createdPolicies++;
                 createdPolicyEntities.push({ policy: createdPolicy, client, agent, insurerId, branch, totalPremium, commissionPercentage, issuedDate, installments });
@@ -693,12 +774,15 @@ export class SuperSeeder {
                     policyId: item.policy.id,
                     agentId: item.agent.id,
                     insurerId: item.insurerId,
+                    // Regla de cálculo: la comisión sale de la prima cruzada con
+                    // el contrato del agente (mapa §3.5).
+                    contractId: contractsByAgent.get(item.agent.id),
                     premiumAmount: item.totalPremium,
                     percentage: item.commissionPercentage,
                     status: faker.helpers.arrayElement(['PENDING', 'PAID', 'PAID', 'CANCELLED']),
                     dueDate: item.issuedDate,
                 });
-            } catch (e) {}
+            } catch (e) { this.contarFallo('comisiones', e); }
         }
 
         // 8.1b Liquidaciones de Comisiones (Settlements)
@@ -724,7 +808,7 @@ export class SuperSeeder {
                             notes: `Liquidación mensual de comisiones correspondiente a pólizas emitidas.`,
                         });
                         for (const c of subset) {
-                            await commRepo.update(c.id, { settlementId: settlement.id, status: 'LIQUIDADO' });
+                            await commRepo.update(c.id, { settlementId: settlement.id, status: 'SETTLED' });
                         }
                     }
                 }
@@ -742,17 +826,37 @@ export class SuperSeeder {
                 const amountClaimed = faker.number.int({ min: 500, max: 15000 });
                 const approved = faker.helpers.arrayElement([0, Math.round(amountClaimed * 0.8), amountClaimed]);
 
+                // Bien afectado: el vehículo o inmueble asegurado de la póliza,
+                // o el centinela GLOBAL si la póliza no tiene bienes cargados.
+                const bienes = [
+                    ...(item.policy.insuredVehicles || []),
+                    ...(item.policy.insuredProperties || []),
+                ];
+                const insuredRiskId = bienes.length
+                    ? faker.helpers.arrayElement(bienes).id
+                    : 'GLOBAL';
+
                 await this.claimsService.create({
                     policyId: item.policy.id,
                     policyNumber: item.policy.policyNumber,
                     clientId: item.client.id,
+                    // El reclamante suele ser el titular, pero a veces es un tercero.
+                    reclamanteId: faker.datatype.boolean(0.8)
+                        ? item.client.id
+                        : faker.helpers.arrayElement(clients).id,
                     insurerId: item.insurerId,
                     branchId: item.branch.id,
+                    insuredRiskId,
+                    claimType: faker.helpers.arrayElement([
+                        'Colisión', 'Robo total', 'Robo parcial', 'Incendio',
+                        'Daños por granizo', 'Responsabilidad civil', 'Asistencia médica',
+                    ]),
+                    companyClaimNumber: `CIA-${faker.number.int({ min: 100000, max: 999999 })}`,
                     incidentDate: incDate,
                     claimDate: new Date(incDate.getTime() + 86400000 * 2),
                     amountClaimed,
                     amountApproved: approved,
-                    status: faker.helpers.arrayElement(['PENDING', 'IN_REVIEW', 'APPROVED', 'PAID', 'REJECTED']),
+                    status: faker.helpers.arrayElement(['IN_PROGRESS', 'IN_PROGRESS', 'COMPLETED', 'SETTLED', 'COMPLETED']),
                     description: faker.helpers.arrayElement([
                         'Choque leve en semáforo con daños menores en paragolpes',
                         'Rotura de parabrisas y luneta por granizo intenso',
@@ -762,7 +866,7 @@ export class SuperSeeder {
                         'Incendio parcial en tablero eléctrico comercial',
                     ]),
                 });
-            } catch (e) {}
+            } catch (e) { this.contarFallo('siniestros', e); }
         }
 
         // 8.3 Movimientos de Caja (Ingresos por cuotas cobradas + Egresos operativos)
@@ -779,10 +883,11 @@ export class SuperSeeder {
                             referenceNumber: `REC-${faker.number.int({ min: 10000, max: 99999 })}`,
                             movementDate: new Date(inst.paymentDate || inst.dueDate),
                             agentId: item.agent.id,
+                            agencyId: item.agent.agencyId,
                             insurerId: item.insurerId,
                             policyId: item.policy.id,
                         });
-                    } catch (e) {}
+                    } catch (e) { this.contarFallo('caja: cobranzas', e); }
                 }
             }
         }
@@ -812,10 +917,35 @@ export class SuperSeeder {
                     referenceNumber: `EGR-${faker.number.int({ min: 10000, max: 99999 })}`,
                     movementDate: faker.date.recent({ days: 90 }),
                     agentId: exAgent.id,
+                    agencyId: exAgent.agencyId,
                     insurerId: exInsurer.id,
                 });
-            } catch (e) {}
+            } catch (e) { this.contarFallo('caja: egresos', e); }
         }
+
+        // 8.3b Egresos por liquidación de comisiones.
+        // Cierra la relación "Comisiones -> Caja" del mapa (§5): al liquidarse
+        // al agente, la liquidación impacta como movimiento de caja.
+        try {
+            const settlementRepo = this.dataSource.getRepository('CommissionSettlement');
+            const settlements = await settlementRepo.find();
+            for (const st of settlements as any[]) {
+                try {
+                    await this.cashFlowService.create({
+                        type: 'EXPENSE',
+                        concept: `Liquidación de comisiones ${st.settlementNumber}`,
+                        amount: Number(st.totalAmount || 0),
+                        category: 'LIQUIDACION',
+                        paymentMethod: 'BANK_TRANSFER',
+                        referenceNumber: st.settlementNumber,
+                        movementDate: st.settlementDate,
+                        agentId: st.agentId,
+                        insurerId: st.insurerId,
+                        settlementId: st.id,
+                    });
+                } catch (e) { this.contarFallo('caja: liquidaciones', e); }
+            }
+        } catch (e) { this.contarFallo('caja: liquidaciones', e); }
 
         // 8.4 CRM / Leads
         for (let s = 0; s < 50; s++) {
@@ -823,16 +953,32 @@ export class SuperSeeder {
             const agent = faker.helpers.arrayElement(agents);
             const branch = faker.helpers.arrayElement(branches);
             try {
+                // Columnas del listado de CRM segun el mapa §3.7: Prospecto,
+                // Pais/Provincia, Agente, Estado, Telefono, Email, Fuente y
+                // Fecha de Contacto.
+                const ciudad = faker.helpers.arrayElement(cities) as any;
+                const contactDate = faker.date.recent({ days: 60 });
+                const stage = faker.helpers.arrayElement(['PROSPECT', 'CONTACTED', 'PROPOSAL_SENT', 'CLOSED_WON', 'CLOSED_LOST']);
+
                 await this.salesService.create({
                     clientId: client.id,
                     agentId: agent.id,
                     branchId: branch.id,
+                    countryId: ciudad?.state?.country?.id,
+                    stateId: ciudad?.state?.id,
+                    contactDate,
+                    // Sólo las oportunidades cerradas tienen fecha de cierre.
+                    closingDate: stage.startsWith('CLOSED')
+                        ? faker.date.between({ from: contactDate, to: new Date() })
+                        : undefined,
+                    phone: faker.phone.number(),
+                    email: faker.internet.email().toLowerCase(),
                     estimatedValue: faker.number.int({ min: 500, max: 8000 }),
-                    stage: faker.helpers.arrayElement(['PROSPECT', 'CONTACTED', 'PROPOSAL_SENT', 'CLOSED_WON', 'CLOSED_LOST']),
+                    stage,
                     probability: faker.number.int({ min: 10, max: 90 }),
                     source: faker.helpers.arrayElement(['Web Form', 'Referido', 'Google Ads', 'Redes Sociales', 'Directo']),
                 });
-            } catch (e) {}
+            } catch (e) { this.contarFallo('crm/leads', e); }
         }
 
         // 8.5 Cotizaciones
@@ -853,7 +999,7 @@ export class SuperSeeder {
                     validUntil: valid,
                     status: faker.helpers.arrayElement(['DRAFT', 'SENT', 'ACCEPTED', 'REJECTED']),
                 });
-            } catch (e) {}
+            } catch (e) { this.contarFallo('cotizaciones', e); }
         }
 
         // 8.6 Incentivos
@@ -874,7 +1020,7 @@ export class SuperSeeder {
                     endDate: end,
                     status: faker.helpers.arrayElement(['ACTIVE', 'COMPLETED', 'EXPIRED']),
                 });
-            } catch (e) {}
+            } catch (e) { this.contarFallo('incentivos', e); }
         }
 
         // 8.7 System Settings
@@ -893,11 +1039,12 @@ export class SuperSeeder {
         for (const setItem of settingsToSeed) {
             try {
                 await this.settingService.create(setItem);
-            } catch (e) {}
+            } catch (e) { this.contarFallo('settings', e); }
         }
 
         this.logger.log('═══════════════════════════════════════════════════════════════');
-        this.logger.log('  ✅ SUPER SEEDER COMPLETADO CON ÉXITO Y MÓDULOS UNIFICADOS');
+        this.reportarFallos();
+        this.logger.log('  ✅ SUPER SEEDER COMPLETADO');
         this.logger.log('═══════════════════════════════════════════════════════════════');
     }
 
@@ -923,6 +1070,7 @@ export class SuperSeeder {
                     policy_endorsements,
                     policies,
                     plans,
+                    riders,
                     products,
                     branches,
                     contract_levels,
@@ -962,6 +1110,7 @@ export class SuperSeeder {
                 'policy_endorsements',
                 'policies',
                 'plans',
+                'riders',
                 'products',
                 'branches',
                 'contract_levels',

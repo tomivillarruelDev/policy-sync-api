@@ -192,6 +192,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
     const policies = await this.policyRepository.createQueryBuilder('policy')
       .leftJoin('policy.client', 'client')
       .leftJoin('client.realPerson', 'realPerson')
+      .leftJoin('client.legalPerson', 'legalPerson')
       .select([
         'policy.id',
         'policy.policyNumber',
@@ -199,15 +200,18 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
         'realPerson.id',
         'realPerson.firstName',
         'realPerson.lastName',
+        'legalPerson.id',
+        'legalPerson.organizationName',
       ])
       .orderBy('policy.policyNumber', 'ASC')
       .getMany();
 
     return policies.map(policy => {
-      const realPerson: any = (policy as any).client?.realPerson;
+      const client: any = (policy as any).client;
+      const realPerson = client?.realPerson;
       const clientName = realPerson
         ? `${realPerson.firstName || ''} ${realPerson.lastName || ''}`.trim()
-        : '';
+        : client?.legalPerson?.organizationName || '';
 
       return {
         id: policy.id,
@@ -252,9 +256,12 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       referrerName: entity.referrerName,
 
       // Flat Display Names
+      // El asegurado puede ser persona física o jurídica.
       clientName: entity.client?.realPerson
         ? `${entity.client.realPerson.firstName || ''} ${entity.client.realPerson.lastName || ''}`.trim() || undefined
-        : undefined,
+        : entity.client?.legalPerson?.organizationName
+        || entity.client?.legalPerson?.socialReason
+        || undefined,
       agentName: entity.agent?.realPerson
         ? `${entity.agent.realPerson.firstName || ''} ${entity.agent.realPerson.lastName || ''}`.trim() || undefined
         : undefined,
@@ -329,6 +336,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
 
     dto.additionalCoverages = (entity.additionalCoverages || []).map(c => ({
       id: c.id,
+      riderId: c.rider?.id ?? c.riderId ?? null,
       coverageName: c.coverageName,
       percentage: c.percentage,
       insuredValue: c.insuredValue,
@@ -372,20 +380,38 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   }
 
   /** Asigna relaciones FK por ID a una entidad Policy */
-  private assignRelationIds(
-    policy: Policy,
-    { policyStatusId, policyCategoryId, clientId, agentId, insurerId, planId, previousPolicyId, groupId, referrerId }:
-      Partial<CreatePolicyDto>,
-  ): void {
-    if (policyStatusId) policy.policyStatus = this.idRef(policyStatusId);
-    if (policyCategoryId) policy.policyCategory = this.idRef(policyCategoryId);
-    if (clientId) policy.client = this.idRef(clientId);
-    if (agentId) policy.agent = this.idRef(agentId);
-    if (insurerId) policy.insurer = this.idRef(insurerId);
-    if (planId) policy.plan = this.idRef(planId);
-    if (previousPolicyId) policy.previousPolicy = this.idRef(previousPolicyId);
-    if (groupId) policy.group = this.idRef(groupId);
-    if (referrerId) policy.referrer = this.idRef(referrerId);
+  /**
+   * Aplica las claves foráneas del DTO sobre las relaciones de la póliza.
+   *
+   * Decide por presencia de la clave y no por si el valor es truthy: con
+   * `if (agentId)` un PATCH con `agentId: null` no hacía nada y la API
+   * respondía 200 sin desasociar. Mismo criterio que `syncRelationIds`.
+   */
+  private assignRelationIds(policy: Policy, dto: Partial<CreatePolicyDto>): void {
+    const relaciones: Array<[keyof CreatePolicyDto, keyof Policy]> = [
+      ['policyStatusId', 'policyStatus'],
+      ['policyCategoryId', 'policyCategory'],
+      ['clientId', 'client'],
+      ['agentId', 'agent'],
+      ['insurerId', 'insurer'],
+      ['planId', 'plan'],
+      ['previousPolicyId', 'previousPolicy'],
+      ['groupId', 'group'],
+      ['referrerId', 'referrer'],
+    ];
+
+    for (const [idKey, relKey] of relaciones) {
+      if (!(idKey in dto)) continue;
+      const id = dto[idKey] as string | undefined | null;
+      (policy as any)[relKey] = id ? this.idRef(id) : null;
+    }
+
+    // `referrerName` es un escalar, no una relación: se desestructura junto a
+    // las FKs para no reasignarlo por Object.assign, así que hay que copiarlo
+    // acá o el nombre del referidor nunca se guardaba.
+    if ('referrerName' in dto) {
+      policy.referrerName = (dto.referrerName ?? null) as string;
+    }
   }
 
   /** Obtiene repositorios de entidades hijas desde un QueryRunner */
@@ -471,7 +497,12 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   }
 
   private mapCoverage(data: any, policyId: string) {
-    return { ...data, policy: this.idRef(policyId) };
+    const { riderId, ...resto } = data ?? {};
+    return {
+      ...resto,
+      policy: this.idRef(policyId),
+      rider: riderId ? this.idRef(riderId) : null,
+    };
   }
 
   private mapInstallment(data: any, policyId: string) {

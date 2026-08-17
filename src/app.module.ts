@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
-import { APP_INTERCEPTOR } from '@nestjs/core';
+import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 import { RequestContextInterceptor } from './common/interceptors/request-context.interceptor';
 import { AuditSubscriber } from './common/subscribers/audit.subscriber';
 import { AppController } from './app.controller';
@@ -81,6 +82,8 @@ import { ContractModule } from './modules/contract/contract.module';
   controllers: [AppController],
   providers: [
     AppService,
+    // Todo queda protegido por defecto; sólo se abre lo marcado con @Public().
+    { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Deja el usuario autenticado en el contexto de la request para que
     // AuditSubscriber pueda registrar quién crea y quién modifica.
     { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },

@@ -35,6 +35,7 @@ import { SuperSeederCommand } from './cli/commands/super-seeder.command';
 import { InsurerModule } from '../modules/insurer/insurer.module';
 import { ProductModule } from '../modules/product/product.module';
 import { PlanModule } from '../modules/plan/plan.module';
+import { RiderModule } from '../modules/rider/rider.module';
 import { PersonModule } from '../modules/person/person.module';
 import { AgentModule } from '../modules/agent/agent.module';
 import { PolicyModule } from '../modules/policy/policy.module';
@@ -73,6 +74,7 @@ import { ContractModule } from '../modules/contract/contract.module';
     InsurerModule,
     ProductModule,
     PlanModule,
+    RiderModule,
     PersonModule,
     AgentModule,
     PolicyModule,

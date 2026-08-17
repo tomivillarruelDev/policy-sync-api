@@ -175,6 +175,12 @@ export class CreatePolicyBeneficiaryDto {
 }
 
 export class CreatePolicyAdditionalCoverageDto {
+  // Cobertura del catálogo (Producto → Coberturas Adicionales). Opcional para
+  // seguir admitiendo coberturas cargadas a mano.
+  @IsOptional()
+  @IsUUID()
+  riderId?: string;
+
   @IsString()
   coverageName: string;
 

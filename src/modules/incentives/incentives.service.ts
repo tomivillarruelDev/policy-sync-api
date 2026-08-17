@@ -5,6 +5,7 @@ import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
+import { syncRelationIds } from 'src/common/utils/relation-sync.util';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
@@ -36,7 +37,7 @@ export class IncentivesService extends BaseService<Incentive, IncentiveDto> {
             const entity = repo.create({
                 ...createDto,
                 currentAmount: createDto.currentAmount ?? 0,
-                status: createDto.status || 'ACTIVO',
+                status: createDto.status || 'ACTIVE',
             });
 
             const saved = await repo.save(entity);
@@ -90,6 +91,10 @@ export class IncentivesService extends BaseService<Incentive, IncentiveDto> {
             if (!entity) throw new NotFoundException(`Incentive with id ${id} not found`);
 
             Object.assign(entity, updateDto);
+            // La relación `agent` viene cargada por INCENTIVE_RELATIONS y al
+            // guardar le gana a la columna agent_id: sin esto, cambiar el
+            // agente respondía 200 y no guardaba nada.
+            syncRelationIds(entity, updateDto, { agentId: 'agent' });
             await repo.save(entity);
             await qr.commitTransaction();
         } catch (error) {

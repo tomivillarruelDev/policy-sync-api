@@ -53,6 +53,13 @@ export const BRANCH_RELATIONS = [
 
 export const CLIENT_RELATIONS = [
     ...REAL_PERSON_RELATIONS.map((rel) => `realPerson.${rel}`),
+    // El asegurado puede ser una empresa (ver Client.legalPerson).
+    //
+    // Se carga la entidad sola, sin su subárbol: el nombre de la organización
+    // vive en LegalPerson y es lo único que consumen los listados. Traer
+    // LEGAL_PERSON_RELATIONS acá hacía que la consulta de pólizas, que anida
+    // CLIENT_RELATIONS, superara el límite de 1664 columnas de Postgres.
+    'legalPerson',
 ];
 
 export const POLICY_RELATIONS = [
@@ -100,6 +107,9 @@ export const POLICY_RELATIONS = [
     'beneficiaries.realPerson.person',
     'beneficiaries.relationType',
 
+    // El rider no se joinea: alcanza con la columna rider_id, que el mapper
+    // lee directo. Un join mas aca empuja la consulta sobre el limite de
+    // 1664 columnas de Postgres.
     'additionalCoverages',
 
     'installments',

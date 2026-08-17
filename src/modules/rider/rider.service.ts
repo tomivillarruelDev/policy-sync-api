@@ -36,6 +36,7 @@ export class RiderService extends BaseService<Rider, RiderDto> {
     await qr.connect();
     await qr.startTransaction();
 
+    let savedId: string;
     try {
       const riderRepo = qr.manager.getRepository(Rider);
 
@@ -57,13 +58,17 @@ export class RiderService extends BaseService<Rider, RiderDto> {
       const savedRider = await riderRepo.save(rider);
 
       await qr.commitTransaction();
-      return this.findOne(savedRider.id);
+      savedId = savedRider.id;
     } catch (error) {
       await qr.rollbackTransaction();
       handleDBErrors(error);
     } finally {
       await qr.release();
     }
+    // La lectura va fuera del try: si fallara después del commit, el catch
+    // intentaría un rollback sobre una transacción ya cerrada y el cliente
+    // recibiría un 500 por un rider que sí quedó creado.
+    return this.findOne(savedId);
   }
 
   async findAll(): Promise<RiderDto[]> {

@@ -38,7 +38,7 @@ export class Incentive {
     @Column({ name: 'end_date', type: 'timestamp' })
     endDate: Date;
 
-    @Column({ name: 'status', default: 'ACTIVO' })
+    @Column({ name: 'status', default: 'ACTIVE' })
     status: string;
 
     @Column(() => AuditableEntity, { prefix: false })

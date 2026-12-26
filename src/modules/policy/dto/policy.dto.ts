@@ -22,6 +22,12 @@ export class PolicyDto {
     @Expose()
     policyStatusNameEs: string;
 
+    // El slug es el identificador estable del estado: `name` y `nameEs` son
+    // etiquetas y cambian con el idioma. El Escritorio linkea al listado con
+    // el criterio "vigente", y comparar por nombre lo rompería en inglés.
+    @Expose()
+    policyStatusSlug: string;
+
     @Expose()
     policyCategoryId: string;
 

@@ -238,6 +238,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       policyStatusId: entity.policyStatus?.id,
       policyStatusName: entity.policyStatus?.name,
       policyStatusNameEs: entity.policyStatus?.nameEs,
+      policyStatusSlug: entity.policyStatus?.slug,
       policyCategoryId: entity.policyCategory?.id,
       policyCategoryName: entity.policyCategory?.name,
 

@@ -1,9 +1,13 @@
 import { Controller, Get } from '@nestjs/common';
 import { ReportsService } from './reports.service';
+import { DeskReportService } from './desk-report.service';
 
 @Controller('reports')
 export class ReportsController {
-    constructor(private readonly reportsService: ReportsService) {}
+    constructor(
+        private readonly reportsService: ReportsService,
+        private readonly deskReportService: DeskReportService,
+    ) {}
 
     @Get()
     getSummary() {
@@ -13,6 +17,12 @@ export class ReportsController {
     @Get('dashboard')
     getDashboard() {
         return this.reportsService.getDashboardStats();
+    }
+
+    /** Escritorio: qué hay que hacer hoy. Distinto de `dashboard`, que resume el negocio. */
+    @Get('desk')
+    getDesk() {
+        return this.deskReportService.getDeskReport();
     }
 
     @Get('financial')

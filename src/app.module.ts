@@ -29,6 +29,7 @@ import { CashFlowsModule } from './modules/cash-flow/cash-flow.module';
 import { QuotationsModule } from './modules/quotations/quotations.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { SettingModule } from './modules/setting/setting.module';
+import { PolicyImportsModule } from './modules/policy-imports/policy-imports.module';
 import { RecordsModule } from './modules/records/records.module';
 import { ReportsModule } from './modules/reports/reports.module';
 
@@ -78,6 +79,7 @@ import { ContractModule } from './modules/contract/contract.module';
     SettingModule,
     ReportsModule,
     RecordsModule,
+    PolicyImportsModule,
     AgencyModule,
     AccountGroupModule,
     ContractModule,

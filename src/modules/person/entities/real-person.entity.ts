@@ -43,8 +43,9 @@ export class RealPerson {
   @JoinColumn({ name: 'gender_id' })
   gender: Gender;
 
-  @Column({ name: 'gender_id' })
-  genderId: string;
+  /** Vacío en los clientes importados cuyo archivo no lo traía. */
+  @Column({ name: 'gender_id', type: 'uuid', nullable: true })
+  genderId: string | null;
 
   @ManyToOne(() => CivilStatus)
   @JoinColumn({ name: 'civil_status_id' })

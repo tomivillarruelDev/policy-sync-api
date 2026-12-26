@@ -10,6 +10,9 @@ export class PolicyDto {
     policyNumber: string;
 
     @Expose()
+    insurerPolicyNumber: string | null;
+
+    @Expose()
     businessType: BusinessType;
 
     // --- Flat Catalog IDs (Strict ID Pattern) ---

@@ -5,6 +5,7 @@ import {
   ManyToOne,
   OneToMany,
   JoinColumn,
+  Index,
 } from 'typeorm';
 import { AuditableEntity } from '../../../common/entities/auditable.entity';
 import { Client } from '../../clients/entities/client.entity';
@@ -31,6 +32,11 @@ export class Policy {
   // --- Header (Captura 1 y 2) ---
   @Column({ name: 'policy_number', unique: true })
   policyNumber: string;
+
+  /** Número que le puso la aseguradora. `policyNumber` es el nuestro. */
+  @Index()
+  @Column({ name: 'insurer_policy_number', type: 'varchar', nullable: true })
+  insurerPolicyNumber: string | null;
 
   @Column({ name: 'business_type', type: 'enum', enum: BusinessType, default: BusinessType.NEW_BUSINESS })
   businessType: BusinessType;

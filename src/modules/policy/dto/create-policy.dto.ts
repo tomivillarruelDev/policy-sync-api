@@ -219,6 +219,10 @@ export class CreatePolicyDto {
   @IsNotEmpty()
   policyNumber: string;
 
+  @IsOptional()
+  @IsString()
+  insurerPolicyNumber?: string | null;
+
   @IsEnum(BusinessType)
   @IsOptional()
   businessType?: BusinessType;

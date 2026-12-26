@@ -132,6 +132,12 @@ export class PolicyDto {
     paymentMethod: string;
 
     @Expose()
+    cardLastDigits: string | null;
+
+    @Expose()
+    cardExpiry: string | null;
+
+    @Expose()
     numberOfInstallments: number;
 
     // --- Child Arrays (plain objects, mapeados en toDto) ---

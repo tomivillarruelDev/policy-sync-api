@@ -1,3 +1,4 @@
+import { VISIBLE_POLICIES_SQL, visiblePolicyIds } from 'src/common/utils/agent-scope.util';
 import { RequestContext } from 'src/common/context/request-context';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -45,7 +46,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
 
   protected override scope() {
     const agent = RequestContext.agentScope;
-    return agent ? { agent: { id: agent } } : undefined;
+    return agent ? { id: visiblePolicyIds() } : undefined;
   }
 
   async create(createDto: CreatePolicyDto): Promise<PolicyDto> {
@@ -269,7 +270,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
         'legalPerson.id',
         'legalPerson.organizationName',
       ])
-      .where(agent ? 'policy.agent_id = :agent' : 'TRUE', { agent })
+      .where(agent ? `policy.id IN (${VISIBLE_POLICIES_SQL})` : 'TRUE', { scopeAgent: agent })
       .orderBy('policy.policyNumber', 'ASC')
       .getMany();
 
@@ -522,7 +523,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       // Pendiente y con la fecha pasada es vencida, aunque nadie la haya marcado.
       .addSelect(`CASE WHEN installment.status = 'PENDING' AND installment.dueDate < CURRENT_DATE
         THEN 'OVERDUE' ELSE installment.status END`, 'status')
-      .where(agent ? 'policy.agent_id = :agent' : 'TRUE', { agent })
+      .where(agent ? `policy.id IN (${VISIBLE_POLICIES_SQL})` : 'TRUE', { scopeAgent: agent })
       // Primero lo que falta cobrar, de lo más viejo a lo más nuevo.
       .orderBy(`CASE WHEN installment.status IN ('PAID', 'CANCELLED') THEN 1 ELSE 0 END`, 'ASC')
       .addOrderBy('installment.dueDate', 'ASC')

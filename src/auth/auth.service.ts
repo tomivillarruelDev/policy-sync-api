@@ -8,6 +8,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { RegisterDto } from './dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { InjectRepository } from '@nestjs/typeorm';
 import { User } from './entities/user.entity';
@@ -96,6 +97,21 @@ export class AuthService {
       ...userWithoutPassword,
       token: this.getJwtToken({ id: user.id, email: user.email }),
     };
+  }
+
+  /** Cierra las demás sesiones y devuelve un token para seguir en ésta. */
+  async changePassword(userId: string, { currentPassword, password }: ChangePasswordDto) {
+    const user = await this.userRepository.findOneOrFail({
+      where: { id: userId },
+      select: { id: true, email: true, password: true },
+    });
+    if (!(await user.comparePassword(currentPassword))) throw new BadRequestException('WRONG_CURRENT_PASSWORD');
+    if (currentPassword === password) throw new BadRequestException('SAME_PASSWORD');
+
+    user.password = password;
+    user.passwordChangedAt = new Date();
+    await this.userRepository.save(user);
+    return { token: this.getJwtToken({ id: user.id, email: user.email }) };
   }
 
   logout(userId: string) {

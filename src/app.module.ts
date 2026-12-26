@@ -1,8 +1,8 @@
-import { Module } from '@nestjs/common';
-import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
-import { RequestContextInterceptor } from './common/interceptors/request-context.interceptor';
+import { RequestContext } from './common/context/request-context';
 import { AuditSubscriber } from './common/subscribers/audit.subscriber';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
@@ -30,6 +30,9 @@ import { QuotationsModule } from './modules/quotations/quotations.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { SettingModule } from './modules/setting/setting.module';
 import { PolicyImportsModule } from './modules/policy-imports/policy-imports.module';
+import { ActivityModule } from './modules/activity/activity.module';
+import { DirectoryController } from './modules/directory/directory.controller';
+import { ReportBuilderModule } from './modules/report-builder/report-builder.module';
 import { RecordsModule } from './modules/records/records.module';
 import { ReportsModule } from './modules/reports/reports.module';
 
@@ -79,22 +82,25 @@ import { ContractModule } from './modules/contract/contract.module';
     SettingModule,
     ReportsModule,
     RecordsModule,
+    ReportBuilderModule,
+    ActivityModule,
     PolicyImportsModule,
     AgencyModule,
     AccountGroupModule,
     ContractModule,
   ],
-  controllers: [AppController],
+  controllers: [AppController, DirectoryController],
   providers: [
     AppService,
     // Todo queda protegido por defecto; sólo se abre lo marcado con @Public().
     { provide: APP_GUARD, useClass: JwtAuthGuard },
     // Qué puede cada rol: ver auth/access.ts.
     { provide: APP_GUARD, useClass: RolesGuard },
-    // Deja el usuario autenticado en el contexto de la request para que
-    // AuditSubscriber pueda registrar quién crea y quién modifica.
-    { provide: APP_INTERCEPTOR, useClass: RequestContextInterceptor },
     AuditSubscriber,
   ],
 })
-export class AppModule { }
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer): void {
+    consumer.apply((req: any, _res: any, next: () => void) => RequestContext.run(req, next)).forRoutes('{*splat}');
+  }
+}

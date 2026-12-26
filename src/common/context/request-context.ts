@@ -12,28 +12,23 @@ export interface RequestUser {
 /** No coincide con ningún agente: una cuenta sin agente enlazado no ve nada. */
 const NO_AGENT = '00000000-0000-0000-0000-000000000000';
 
-interface Store {
-    user?: RequestUser;
-}
-
 /**
- * Contexto de request basado en AsyncLocalStorage.
+ * Usuario de la request en curso, para las capas que no la reciben: la auditoría
+ * y el recorte de datos de los agentes.
  *
- * Permite que capas que no reciben la request (como un subscriber de TypeORM)
- * sepan qué usuario está guardando, sin arrastrar el objeto request por todas
- * las firmas de los services. Usa `async_hooks` del runtime, sin dependencias
- * nuevas.
+ * Lo abre un middleware (ver AppModule) y no un interceptor: así abarca toda la
+ * request, incluidos los demás interceptores. Si se perdiera por el camino, el
+ * recorte no se aplicaría y un agente vería todo.
  */
 export class RequestContext {
-    private static readonly storage = new AsyncLocalStorage<Store>();
+    private static readonly storage = new AsyncLocalStorage<{ user?: RequestUser }>();
 
-    /** Corre `fn` con el usuario asociado al contexto. */
-    static run<T>(user: RequestUser | undefined, fn: () => T): T {
-        return this.storage.run({ user }, fn);
+    /** `request.user` lo completa después JwtAuthGuard, por eso se guarda la request y no el usuario. */
+    static run<T>(request: { user?: RequestUser }, fn: () => T): T {
+        return this.storage.run(request, fn);
     }
 
-    /** Usuario de la request en curso, o undefined fuera de una request
-     *  (seeders, tareas programadas, tests). */
+    /** Undefined fuera de una request (seeders, tareas programadas) o si la ruta es pública. */
     static get user(): RequestUser | undefined {
         return this.storage.getStore()?.user;
     }

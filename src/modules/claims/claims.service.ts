@@ -1,3 +1,4 @@
+import { visiblePolicyIds } from 'src/common/utils/agent-scope.util';
 import { RequestContext } from 'src/common/context/request-context';
 import { getClientName } from 'src/common/utils/client-name.util';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
@@ -34,7 +35,7 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
 
     protected override scope() {
         const agent = RequestContext.agentScope;
-        return agent ? { policy: { agent: { id: agent } } } : undefined;
+        return agent ? { policyId: visiblePolicyIds() } : undefined;
     }
 
     async create(createDto: CreateClaimDto): Promise<ClaimDto> {

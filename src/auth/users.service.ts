@@ -53,7 +53,10 @@ export class UsersService implements OnModuleInit {
     }
     for (const key of Object.keys(data)) if (data[key] === undefined) delete data[key];
     Object.assign(user, data, this.access(newRole, agentId === undefined ? user.agentId : agentId));
-    if (password) user.password = password;
+    if (password) {
+      user.password = password;
+      user.passwordChangedAt = new Date();
+    }
     await this.users.save(user);
     return this.findOne(id);
   }

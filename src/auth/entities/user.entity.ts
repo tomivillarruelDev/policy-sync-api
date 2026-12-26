@@ -24,6 +24,10 @@ export class User {
   @Column({ select: false })
   password: string;
 
+  /** Las sesiones anteriores a este momento dejan de valer. */
+  @Column({ name: 'password_changed_at', type: 'timestamptz', nullable: true, select: false })
+  passwordChangedAt: Date | null;
+
   @Column({ name: 'full_name', nullable: true })
   fullName: string;
 

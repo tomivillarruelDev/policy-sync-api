@@ -15,5 +15,6 @@ import { TasksService } from './tasks.service';
   imports: [TypeOrmModule.forFeature([Note, Task, Attachment, User])],
   controllers: [NotesController, TasksController, AttachmentsController],
   providers: [RecordAccessService, NotesService, TasksService, AttachmentsService],
+  exports: [RecordAccessService],
 })
 export class RecordsModule {}

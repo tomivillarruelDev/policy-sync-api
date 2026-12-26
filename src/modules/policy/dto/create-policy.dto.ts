@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsNumber, IsOptional, IsUUID, IsEnum, IsArray, ValidateNested, IsDateString, Min, IsBoolean } from 'class-validator';
+import { IsNotEmpty, IsString, IsNumber, IsOptional, IsUUID, IsEnum, IsArray, ValidateNested, IsDateString, Min, IsBoolean, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BusinessType } from '../enums/business-type.enum';
 import { CreatePolicyEndorsementDto } from './create-policy-endorsement.dto';
@@ -323,6 +323,14 @@ export class CreatePolicyDto {
   @IsOptional()
   @IsString()
   paymentMethod?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}$/, { message: 'INVALID_CARD_DIGITS' })
+  cardLastDigits?: string | null;
+
+  @IsOptional()
+  @Matches(/^20\d{2}-(0[1-9]|1[0-2])$/, { message: 'INVALID_CARD_EXPIRY' })
+  cardExpiry?: string | null;
 
   @IsOptional()
   @IsNumber()

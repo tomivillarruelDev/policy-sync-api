@@ -22,10 +22,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload): Promise<User> {
-    const { id } = payload;
+    const { id, iat } = payload;
 
     const user = await this.userRepository.findOne({
       where: { id },
+      select: { id: true, email: true, fullName: true, isActive: true, roles: true, agentId: true, passwordChangedAt: true },
     });
 
     if (!user) {
@@ -35,6 +36,10 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     if (!user.isActive) {
       throw new UnauthorizedException('User is inactive, talk to an admin');
     }
-    return user; //Lo asigna a req.user
+    const { passwordChangedAt, ...session } = user;
+    if (passwordChangedAt && (iat ?? 0) < Math.floor(passwordChangedAt.getTime() / 1000)) {
+      throw new UnauthorizedException('SESSION_EXPIRED');
+    }
+    return session as User; //Lo asigna a req.user
   }
 }

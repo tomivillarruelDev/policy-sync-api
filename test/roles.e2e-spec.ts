@@ -27,6 +27,7 @@ describe('Roles y permisos (e2e)', () => {
   };
   const login = (email: string, status = 201) => call(null, 'post', '/auth/login', { email, password }).expect(status);
 
+  // El recorte por equipo se prueba aparte: acá, un agente sin nadie a cargo.
   beforeAll(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
     app = module.createNestApplication();
@@ -42,7 +43,8 @@ describe('Roles y permisos (e2e)', () => {
     // Agente con datos de todo tipo.
     [{ agent_id: agentId }] = await db.query(`
       SELECT p.agent_id FROM policies p JOIN claims c ON c.policy_id = p.id JOIN commissions k ON k.agent_id = p.agent_id
-      JOIN sales s ON s.agent_id = p.agent_id WHERE p.deleted_at IS NULL LIMIT 1`);
+      JOIN sales s ON s.agent_id = p.agent_id WHERE p.deleted_at IS NULL
+      AND p.agent_id NOT IN (SELECT parent_agent_id FROM agent_contracts WHERE parent_agent_id IS NOT NULL) LIMIT 1`);
     for (const [role, extra] of [['staff', {}], ['agent', { agentId }]] as const) {
       const email = mail(role);
       const { body: user } = await call(admin, 'post', '/users', { email, password, fullName: 'Prueba Roles', role, ...extra }).expect(201);
@@ -96,6 +98,55 @@ describe('Roles y permisos (e2e)', () => {
     });
   });
 
+  it('cada uno cambia su contraseña, y eso cierra las otras sesiones', async () => {
+    const email = mail('propia');
+    await call(admin, 'post', '/users', { email, password, fullName: 'Clave Propia', role: 'staff' }).expect(201);
+    const { body: old } = await login(email);
+    const change = (body: object, status: number) => call(old.token, 'post', '/auth/password', body).expect(status);
+    expect((await change({ currentPassword: 'Otra12345', password: 'Nueva1234' }, 400)).body.message).toBe('WRONG_CURRENT_PASSWORD');
+    expect((await change({ currentPassword: password, password }, 400)).body.message).toBe('SAME_PASSWORD');
+    await change({ currentPassword: password, password: 'debil' }, 400);
+    await new Promise(resolve => setTimeout(resolve, 1100)); // el token guarda segundos enteros
+    const { body } = await change({ currentPassword: password, password: 'Nueva1234' }, 201);
+    await call(old.token, 'get', '/auth/me').expect(401);
+    await call(body.token, 'get', '/auth/me').expect(200);
+    await login(email, 401);
+    await call(null, 'post', '/auth/login', { email, password: 'Nueva1234' }).expect(201);
+  });
+
+  it('registra quién hizo qué, sin guardar lo enviado, y sólo lo ve un administrador', async () => {
+    const { body: sale } = await call(tokens.staff, 'post', '/sales', { clientName: 'Para Registrar', estimatedValue: 1 }).expect(201);
+    await call(tokens.staff, 'patch', `/sales/${sale.id}`, { stage: 'CONTACTED' }).expect(200);
+    await call(tokens.staff, 'patch', `/sales/${sale.id}`, { inventado: 1 }).expect(400);
+    await call(tokens.staff, 'delete', `/sales/${sale.id}`).expect(200);
+    const logs = (await list(admin, '/activity')).filter((l: any) => l.recordId === sale.id);
+    expect(logs.map((l: any) => [l.action, l.entity, l.label, l.userName])).toEqual(
+      ['DELETE', 'UPDATE', 'CREATE'].map(action => [action, 'SALE', sale.saleCode, 'Prueba Roles']));
+    const all = await list(admin, '/activity');
+    expect(all.some((l: any) => l.action === 'LOGIN' && l.userId === userIds.staff)).toBe(true);
+    expect(JSON.stringify(all)).not.toContain(password);
+    for (const token of [tokens.staff, tokens.agent]) await call(token, 'get', '/activity').expect(403);
+  });
+
+  it('el directorio junta clientes, agentes y aseguradoras', async () => {
+    const contacts = await list(tokens.staff, '/directory');
+    expect(new Set(contacts.map((c: any) => c.kind))).toEqual(new Set(['CLIENT', 'AGENT', 'INSURER']));
+    const [{ n }] = await db.query(`SELECT (SELECT count(*) FROM clients WHERE deleted_at IS NULL) + (SELECT count(*) FROM agents WHERE deleted_at IS NULL)
+      + (SELECT count(*) FROM insurers WHERE deleted_at IS NULL) AS n`);
+    expect(contacts).toHaveLength(Number(n));
+    expect(contacts.find((c: any) => c.kind === 'AGENT')).toMatchObject({ email: expect.stringContaining('@'), phone: expect.any(String) });
+    await call(tokens.agent, 'get', '/directory').expect(403);
+  });
+
+  it('de la tarjeta sólo acepta los últimos 4 dígitos y el vencimiento', async () => {
+    const [{ id }] = await db.query('SELECT id FROM policies WHERE deleted_at IS NULL LIMIT 1');
+    const save = (data: object, status: number) => call(admin, 'patch', `/policies/${id}`, data).expect(status);
+    await save({ cardLastDigits: '4111111111111111' }, 400);
+    await save({ cardExpiry: '2026-13' }, 400);
+    expect((await save({ cardLastDigits: '1111', cardExpiry: '2027-03' }, 200)).body).toMatchObject({ cardLastDigits: '1111', cardExpiry: '2027-03' });
+    expect((await save({ cardLastDigits: null, cardExpiry: null }, 200)).body.cardExpiry).toBeNull();
+  });
+
   it('el administrativo trabaja, pero no liquida ni configura ni ve usuarios', async () => {
     const { staff } = tokens;
     for (const url of ['/policies/dropdown', '/cash-flow', '/commissions', '/reports/desk', '/options']) await call(staff, 'get', url).expect(200);
@@ -127,6 +178,34 @@ describe('Roles y permisos (e2e)', () => {
         const { body } = await call(tokens.agent, 'get', `/${url}?page=1&limit=5`).expect(200);
         expect(body.meta.total).toBe(own.length);
       }
+    });
+
+    it('un superior ve las pólizas de su equipo, sólo en esa aseguradora, y no sus clientes ni comisiones', async () => {
+      const { agent } = tokens;
+      // Alguien con pólizas en una aseguradora, que no sea de su equipo.
+      const [other] = await db.query(`SELECT p.agent_id, p.insurer_id FROM policies p WHERE p.agent_id <> $1 AND p.deleted_at IS NULL
+        AND EXISTS (SELECT 1 FROM claims c WHERE c.policy_id = p.id AND c.deleted_at IS NULL) LIMIT 1`, [agentId]);
+      const [grandchild] = await db.query(`SELECT p.agent_id FROM policies p WHERE p.insurer_id = $1 AND p.agent_id NOT IN ($2, $3) AND p.deleted_at IS NULL LIMIT 1`,
+        [other.insurer_id, agentId, other.agent_id]);
+      const before = { clients: (await list(agent, '/clients')).length, commissions: (await list(agent, '/commissions')).length, policies: (await list(agent, '/policies')).length };
+      const link = (child: string, parent: string) => db.query(`INSERT INTO agent_contracts (contract_number, agent_id, insurer_id, parent_agent_id, start_date)
+        VALUES ($1, $2, $3, $4, '2020-01-01') RETURNING id`, [`QA-EQ-${Date.now()}-${child.slice(0, 4)}`, child, other.insurer_id, parent]);
+      const contracts = [...await link(other.agent_id, agentId), ...await link(grandchild.agent_id, other.agent_id)].map((c: any) => c.id);
+      try {
+        const team = (await list(agent, '/policies')).filter((p: any) => p.agentId !== agentId);
+        expect(new Set(team.map((p: any) => p.insurerId))).toEqual(new Set([other.insurer_id]));
+        // Directo y el equipo de ése.
+        expect(team.map((p: any) => p.agentId)).toEqual(expect.arrayContaining([other.agent_id, grandchild.agent_id]));
+        await call(agent, 'get', `/policies/${team[0].id}`).expect(200);
+        const claims = await list(agent, '/claims');
+        expect(claims.some((c: any) => team.some((p: any) => p.id === c.policyId))).toBe(true);
+        expect((await list(agent, '/policies/dropdown')).length).toBe(before.policies + team.length);
+        expect(await list(agent, '/clients')).toHaveLength(before.clients);
+        expect(await list(agent, '/commissions')).toHaveLength(before.commissions);
+      } finally {
+        await db.query('DELETE FROM agent_contracts WHERE id = ANY($1)', [contracts]);
+      }
+      expect(await list(agent, '/policies')).toHaveLength(before.policies);
     });
 
     it('lo ajeno no existe para él, aunque sepa el id', async () => {

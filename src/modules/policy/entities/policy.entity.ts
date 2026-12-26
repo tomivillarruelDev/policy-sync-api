@@ -139,6 +139,13 @@ export class Policy {
   @Column({ name: 'payment_method', nullable: true })
   paymentMethod: string;
 
+  /** Tarjeta con la que se paga: sólo últimos 4 dígitos y vencimiento (AAAA-MM). Nunca el número completo. */
+  @Column({ name: 'card_last_digits', type: 'varchar', length: 4, nullable: true })
+  cardLastDigits: string | null;
+
+  @Column({ name: 'card_expiry', type: 'varchar', length: 7, nullable: true })
+  cardExpiry: string | null;
+
   @Column({ name: 'number_of_installments', type: 'int', default: 1 })
   numberOfInstallments: number;
 

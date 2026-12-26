@@ -13,7 +13,7 @@ export enum Role {
  * URL: Express acepta mayúsculas y barras de más, y compararlas dejaría huecos.
  */
 const ADMIN_ONLY = [
-  /^\w+ \/users/,
+  /^\w+ \/(users|activity)/,
   /^\w+ \/commissions?\/settlements/,
   /^(POST|PATCH|PUT|DELETE) \/(options|setting)/,
 ];

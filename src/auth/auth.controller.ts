@@ -1,6 +1,7 @@
 import { Body, Controller, Get, Post } from '@nestjs/common';
 import { AuthService } from './auth.service';
 import { LoginDto, RegisterDto } from './dto';
+import { ChangePasswordDto } from './dto/change-password.dto';
 import { GetUser } from './decorators';
 import { User } from './entities/user.entity';
 import { Public } from './decorators/public.decorator';
@@ -24,6 +25,11 @@ export class AuthController {
   @Get('refresh')
   async refreshToken(@GetUser('id') userId: string) {
     return await this.authService.refreshToken(userId);
+  }
+
+  @Post('password')
+  changePassword(@GetUser('id') userId: string, @Body() dto: ChangePasswordDto) {
+    return this.authService.changePassword(userId, dto);
   }
 
   @Post('logout')

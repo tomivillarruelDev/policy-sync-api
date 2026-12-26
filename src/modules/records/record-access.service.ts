@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { And, DataSource, Equal } from 'typeorm';
 import { RequestContext, RequestUser } from 'src/common/context/request-context';
 import { getClientName } from 'src/common/utils/client-name.util';
-import { ownClientIds } from 'src/common/utils/agent-scope.util';
+import { ownClientIds, visiblePolicyIds } from 'src/common/utils/agent-scope.util';
 import { Claim } from '../claims/entities/claim.entity';
 import { Client } from '../clients/entities/client.entity';
 import { Policy } from '../policy/entities/policy.entity';
@@ -29,10 +29,10 @@ export class RecordAccessService {
     let label: string | null | undefined;
 
     if (type === RecordType.POLICY) {
-      const where = { id, ...(agent && { agent: { id: agent } }) };
+      const where = { id: agent ? And(Equal(id), visiblePolicyIds()) : id };
       label = (await manager.findOne(Policy, { ...options, where }))?.policyNumber;
     } else if (type === RecordType.CLAIM) {
-      const where = { id, ...(agent && { policy: { agent: { id: agent } } }) };
+      const where = { id, ...(agent && { policyId: visiblePolicyIds() }) };
       label = (await manager.findOne(Claim, { ...options, where }))?.claimNumber;
     } else if (type === RecordType.SALE) {
       const where = { id, ...(agent && { agentId: agent }) };

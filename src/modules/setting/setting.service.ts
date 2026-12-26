@@ -43,7 +43,9 @@ export class SettingService extends BaseService<SystemSetting, SettingDto> {
     }
 
     async saveAll(settings: CreateSettingDto[]): Promise<SettingDto[]> {
-        await this.settingsRepository.upsert(settings, ['key']);
+        // Postgres rechaza la misma clave dos veces en un upsert: vale la última.
+        const byKey = new Map(settings.map(setting => [setting.key, setting]));
+        await this.settingsRepository.upsert([...byKey.values()], ['key']);
         return this.findAll();
     }
 

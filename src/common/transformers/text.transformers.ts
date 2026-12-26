@@ -27,8 +27,8 @@ export const ToTitleCase = ({ value }: TransformFnParams) => {
     const trimmed = value.trim();
     if (trimmed.length === 0) return trimmed;
 
-    // Capitalize first letter of each word
-    return trimmed.replace(/\w\S*/g, (txt) => {
+    // \p{L} y no \w: con \w "Álvarez" quedaba "ÁLvarez"
+    return trimmed.replace(/[\p{L}\p{N}]\S*/gu, (txt) => {
         return txt.charAt(0).toUpperCase() + txt.substr(1).toLowerCase();
     });
 };

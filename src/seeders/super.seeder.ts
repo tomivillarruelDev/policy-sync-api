@@ -1073,8 +1073,8 @@ export class SuperSeeder {
 
         // 8.7 System Settings
         const settingsToSeed = [
-            { key: 'SYSTEM_NAME', value: 'AdminSEG Policy Platform', category: 'GENERAL', description: 'Nombre oficial de la plataforma' },
-            { key: 'DEFAULT_CURRENCY', value: 'USD', category: 'FINANCIAL', description: 'Moneda base del sistema' },
+            { key: 'SYSTEM_NAME', value: 'PolicySync', category: 'GENERAL', description: 'Nombre oficial de la plataforma' },
+            { key: 'DEFAULT_CURRENCY', value: 'ARS', category: 'FINANCIAL', description: 'Moneda base del sistema' },
             { key: 'SUPPORT_EMAIL', value: 'soporte@adminseg.net', category: 'GENERAL', description: 'Email de soporte técnico' },
             { key: 'COMPANY_NAME', value: 'AdminSEG Broker de Seguros S.A.', category: 'GENERAL', description: 'Razón social del broker' },
             { key: 'DEFAULT_LANGUAGE', value: 'es', category: 'GENERAL', description: 'Idioma predeterminado del portal' },

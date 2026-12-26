@@ -132,6 +132,13 @@ describe('API de PolicySync (e2e)', () => {
     });
   });
 
+  it('guardar opciones con una clave repetida deja la última', async () => {
+    const setting = (value: string) => ({ key: 'QA_KEY', value, category: 'QA' });
+    const { body } = await call('patch', '/options', { settings: [setting('a'), setting('b')] }).expect(200);
+    expect(body.filter((s: any) => s.key === 'QA_KEY')).toMatchObject([{ value: 'b' }]);
+    await db.query(`DELETE FROM system_settings WHERE key = 'QA_KEY'`);
+  });
+
   it('un siniestro de $150 millones se puede cargar', async () => {
     const { body } = await call('post', '/claims', {
       incidentDate: '2026-01-10', claimDate: '2026-01-11', amountClaimed: 150_000_000,

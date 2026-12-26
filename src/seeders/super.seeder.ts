@@ -1032,15 +1032,15 @@ export class SuperSeeder {
         // 8.5 Cotizaciones
         for (let q = 0; q < 40; q++) {
             const client = faker.helpers.arrayElement(clients);
-            const insurer = faker.helpers.arrayElement(insurers);
-            const branch = faker.helpers.arrayElement(branches);
+            // Ramo y aseguradora salen del producto, si no la cotización es imposible.
             const product = faker.helpers.arrayElement(products);
+            const branch = product.branch;
             try {
                 const valid = new Date();
                 valid.setDate(valid.getDate() + 30);
                 await this.quotationsService.create({
                     clientId: client.id,
-                    insurerId: insurer.id,
+                    insurerId: branch.insurerId,
                     branchId: branch.id,
                     productId: product.id,
                     estimatedPremium: faker.number.int({ min: 600, max: 4500 }),

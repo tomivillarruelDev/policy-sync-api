@@ -64,6 +64,8 @@ describe('API de PolicySync (e2e)', () => {
       ['comisiones con contrato de otra aseguradora', `SELECT count(*) FROM commissions c JOIN agent_contracts k ON k.id = c.contract_id
         WHERE k.insurer_id <> c.insurer_id`],
       ['renovaciones sin póliza anterior', `SELECT count(*) FROM policies WHERE business_type::text = 'RENEWAL' AND previous_policy_id IS NULL`],
+      ['cotizaciones con un producto de otro ramo o aseguradora', `SELECT count(*) FROM quotations q JOIN products p ON p.id = q.product_id
+        JOIN branches b ON b.id = p.branch_id WHERE b.id <> q.branch_id OR b.insurer_id <> q.insurer_id`],
       ['siniestros con fecha futura', 'SELECT count(*) FROM claims WHERE incident_date > now()'],
     ])('no hay %s', async (_, sql) => expect(await scalar(sql)).toBe(0));
   });

@@ -1,3 +1,4 @@
+import { getClientName } from 'src/common/utils/client-name.util';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -111,14 +112,7 @@ export class QuotationsService extends BaseService<Quotation, QuotationDto> {
     }
 
     private toDto(entity: Quotation): QuotationDto {
-        const getPersonName = (client?: any) => {
-            if (!client) return null;
-            if (client.realPerson) return `${client.realPerson.firstName} ${client.realPerson.lastName}`.trim();
-            if (client.legalPerson) return client.legalPerson.organizationName || client.legalPerson.socialReason;
-            return null;
-        };
-
-        const clientCalculated = getPersonName(entity.client) || entity.clientName || 'N/A';
+        const clientCalculated = getClientName(entity.client) || entity.clientName || 'N/A';
         const insurerCalculated = entity.insurer?.legalPerson?.organizationName || entity.insurer?.legalPerson?.socialReason || entity.insurerName || 'N/A';
         const branchCalculated = entity.branch?.name || entity.branchName || 'N/A';
         const productCalculated = entity.product?.name || entity.productName || 'N/A';

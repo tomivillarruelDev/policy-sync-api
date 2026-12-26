@@ -24,6 +24,7 @@ import { PersonType } from '../person/enums/person-type.enum';
 import { validatePersonUniqueConstraints } from '../person/common/utils/person-validation.util';
 import { updatePersonFields } from '../person/common/utils/person-update.util';
 import { Person } from '../person/entities/person.entity';
+import { LegalPerson } from '../person/entities/legal-person.entity';
 import { RealPerson } from '../person/entities/real-person.entity';
 
 @Injectable()
@@ -45,19 +46,18 @@ export class ClientsService extends BaseService<Client, ClientDto> {
         try {
             const repo = qr.manager.getRepository(Client);
 
-            // 2. Map Person Data
-            const personData = mapPersonData(createDto, PersonType.REAL);
+            const isCompany = createDto.personType === 'LEGAL';
+            const personData = mapPersonData(createDto, isCompany ? PersonType.LEGAL : PersonType.REAL);
             if (!personData) throw new BadRequestException('Person data is required');
 
-            // 3. Extraer datos específicos del Cliente — isActive siempre true (regla de negocio)
-            const { isActive: _ignored, ...realPersonData } = createDto;
+            // isActive siempre true (regla de negocio)
+            const { isActive: _ignored, personType: _type, organizationName, socialReason, ...realPersonData } = createDto;
 
             const client = repo.create({
                 isActive: true,
-                realPerson: {
-                    ...realPersonData, // firstName, etc.
-                    person: personData // nested person (emails, etc.)
-                }
+                ...(isCompany
+                    ? { legalPerson: { organizationName, socialReason, person: personData } }
+                    : { realPerson: { ...realPersonData, person: personData } }),
             });
 
             const saved = await repo.save(client);
@@ -187,6 +187,22 @@ export class ClientsService extends BaseService<Client, ClientDto> {
                 await qr.manager.getRepository(RealPerson).save(entity.realPerson);
             }
 
+            // El tipo no cambia: una persona no se convierte en empresa.
+            if (entity.legalPerson) {
+                const { organizationName, socialReason } = updateDto;
+                if (organizationName !== undefined) entity.legalPerson.organizationName = organizationName;
+                if (socialReason !== undefined) entity.legalPerson.socialReason = socialReason;
+
+                const { person } = entity.legalPerson;
+                await validatePersonUniqueConstraints(qr.manager, person.id, {
+                    emails,
+                    identifications: identifications?.map(({ value, typeId }) => ({ value, typeId })),
+                });
+                updatePersonFields(person, updateDto);
+                await qr.manager.getRepository(Person).save(person);
+                await qr.manager.getRepository(LegalPerson).save(entity.legalPerson);
+            }
+
             await repo.save(entity);
 
             await qr.commitTransaction();
@@ -201,14 +217,20 @@ export class ClientsService extends BaseService<Client, ClientDto> {
 
     // --- MAPPER ---
     private toDto(entity: Client): ClientDto {
-        // Extraer primer elemento de arrays
-        const primaryEmail = entity.realPerson?.person?.emails?.[0];
-        const primaryPhone = entity.realPerson?.person?.phoneNumbers?.[0];
-        const primaryAddress = entity.realPerson?.person?.addresses?.[0];
-        const primaryId = entity.realPerson?.person?.identifications?.[0];
+        const { realPerson, legalPerson } = entity;
+        const person = (realPerson ?? legalPerson)?.person;
+        // El primero de cada lista es el dato principal
+        const primaryEmail = person?.emails?.[0];
+        const primaryPhone = person?.phoneNumbers?.[0];
+        const primaryAddress = person?.addresses?.[0];
+        const primaryId = person?.identifications?.[0];
 
         return plainToInstance(ClientDto, {
             ...entity,
+            personType: legalPerson ? 'LEGAL' : 'REAL',
+            name: legalPerson?.organizationName ?? `${realPerson?.firstName ?? ''} ${realPerson?.lastName ?? ''}`.trim(),
+            organizationName: legalPerson?.organizationName ?? null,
+            socialReason: legalPerson?.socialReason ?? null,
             // Mapear escalares de RealPerson aplanados
             firstName: entity.realPerson?.firstName,
             lastName: entity.realPerson?.lastName,
@@ -217,7 +239,7 @@ export class ClientsService extends BaseService<Client, ClientDto> {
             genderId: entity.realPerson?.genderId || entity.realPerson?.gender?.id,
             civilStatusId: entity.realPerson?.civilStatusId || entity.realPerson?.civilStatus?.id,
             nationalityId: entity.realPerson?.nationalityId || entity.realPerson?.nationality?.id,
-            personId: entity.realPerson?.person?.id,
+            personId: person?.id,
 
             // Aplanar campos de contacto
             account: primaryEmail?.account,
@@ -235,10 +257,10 @@ export class ClientsService extends BaseService<Client, ClientDto> {
             identificationValue: primaryId?.value,
 
             // Mapear colecciones de Person completas (para otros usos)
-            emails: entity.realPerson?.person?.emails,
-            phoneNumbers: entity.realPerson?.person?.phoneNumbers,
-            identifications: entity.realPerson?.person?.identifications,
-            addresses: entity.realPerson?.person?.addresses?.map(mapAddressToResponseDto),
+            emails: person?.emails,
+            phoneNumbers: person?.phoneNumbers,
+            identifications: person?.identifications,
+            addresses: person?.addresses?.map(mapAddressToResponseDto),
         }, { excludeExtraneousValues: true });
     }
 }

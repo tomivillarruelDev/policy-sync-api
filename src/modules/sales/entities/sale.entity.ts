@@ -42,6 +42,10 @@ export class Sale {
     @JoinColumn({ name: 'branch_id' })
     branch: Branch;
 
+    /** Prospecto sin cliente todavía: persona o empresa. Su nombre va en `clientName`. */
+    @Column({ name: 'prospect_type', type: 'varchar', default: 'REAL' })
+    prospectType: 'REAL' | 'LEGAL';
+
     @Column({ name: 'client_name', nullable: true })
     clientName: string;
 

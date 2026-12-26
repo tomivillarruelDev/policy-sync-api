@@ -26,6 +26,9 @@ export class SaleDto {
     clientId: string;
 
     @Expose()
+    prospectType: 'REAL' | 'LEGAL';
+
+    @Expose()
     clientName: string;
 
     @Expose()

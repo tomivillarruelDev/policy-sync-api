@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { IsString, IsOptional, IsNumber, IsDate, IsUUID, IsIn } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateSaleDto {
@@ -31,6 +31,10 @@ export class CreateSaleDto {
     @IsOptional()
     @IsUUID()
     branchId?: string;
+
+    @IsOptional()
+    @IsIn(['REAL', 'LEGAL'])
+    prospectType?: 'REAL' | 'LEGAL';
 
     @IsOptional()
     @IsString()

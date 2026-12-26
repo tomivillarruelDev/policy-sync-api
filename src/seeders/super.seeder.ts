@@ -489,9 +489,11 @@ export class SuperSeeder {
             const firstName = faker.helpers.arrayElement(SPANISH_FIRST_NAMES);
             const lastName = faker.helpers.arrayElement(SPANISH_LAST_NAMES);
             const dniVal = faker.number.int({ min: 18000000, max: 48000000 }).toString();
+            const isCompany = n % 10 === 9;
             const client = await this.clientsService.create({
-                firstName,
-                lastName,
+                ...(isCompany
+                    ? { personType: 'LEGAL', organizationName: `${lastName} ${faker.helpers.arrayElement(['Hnos. S.R.L.', 'Construcciones S.A.', 'Logística S.A.', '& Asociados'])}` }
+                    : { personType: 'REAL', firstName, lastName }),
                 emails: [{ account: `${sanitizeEmail(firstName)}.${sanitizeEmail(lastName)}${n}@gmail.com` }],
                 addresses: [{ street: faker.helpers.arrayElement(REAL_STREETS), streetNumber: faker.number.int({ min: 100, max: 5000 }).toString(), cityId }],
                 phoneNumbers: [{ number: `+54 9 11 ${faker.number.int({ min: 3000, max: 6999 })}-${faker.number.int({ min: 1000, max: 9999 })}` }],
@@ -915,8 +917,12 @@ export class SuperSeeder {
                 const contactDate = faker.date.recent({ days: 60 });
                 const stage = faker.helpers.arrayElement(['PROSPECT', 'CONTACTED', 'PROPOSAL_SENT', 'CLOSED_WON', 'CLOSED_LOST']);
 
+                // La mitad todavía no es cliente.
+                const isProspect = !stage.startsWith('CLOSED') && s % 2 === 0;
                 await this.salesService.create({
-                    clientId: client.id,
+                    ...(isProspect
+                        ? { clientName: `${faker.helpers.arrayElement(SPANISH_FIRST_NAMES)} ${faker.helpers.arrayElement(SPANISH_LAST_NAMES)}`, prospectType: 'REAL' as const }
+                        : { clientId: client.id }),
                     agentId: agent.id,
                     branchId: branch.id,
                     countryId: ciudad?.state?.country?.id,

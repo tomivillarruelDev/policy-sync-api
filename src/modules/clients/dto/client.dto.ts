@@ -12,6 +12,19 @@ export class ClientDto {
     @Expose()
     isActive: boolean;
 
+    @Expose()
+    personType: 'REAL' | 'LEGAL';
+
+    /** Nombre completo o razón social, según el tipo. */
+    @Expose()
+    name: string;
+
+    @Expose()
+    organizationName: string | null;
+
+    @Expose()
+    socialReason: string | null;
+
     // Propiedades Directas de Persona
     @Expose()
     firstName: string;

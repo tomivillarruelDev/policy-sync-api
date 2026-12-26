@@ -89,8 +89,8 @@ Leer esto para saber por dónde seguir. Marcar cada ítem recién cuando tenga t
 
 ## Fase 2: ciclo de la póliza
 - [x] Botón "Renovar": copia la póliza, enlaza la anterior y la marca renovada.
-- [ ] Empresas como asegurado.
-- [ ] Prospecto → cliente (persona o empresa).
+- [x] Empresas como asegurado (tipo Persona o Empresa en el alta de cliente; después no cambia).
+- [x] Prospecto → cliente (persona o empresa): se carga sin cliente y se convierte desde Ventas.
 - [x] Pantallas propias de Pagos (cobrar y anular), Renovaciones y Pendientes.
 - [ ] Pantalla Por estado, y estados que faltan (en gracia, caduca, pendiente de pago).
 - [ ] Siniestros con varios trámites, deducibles y facturas.

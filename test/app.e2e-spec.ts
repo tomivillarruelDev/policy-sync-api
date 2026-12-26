@@ -51,6 +51,21 @@ describe('API de PolicySync (e2e)', () => {
       expect((body.data ?? body).length).toBeGreaterThan(0);
     });
 
+    it.each([
+      ['policies', 'policies'], ['clients', 'clients'], ['sales', 'sales'], ['claims', 'claims'], ['commissions', 'commissions'],
+      ['cash-flow', 'cash_flows'], ['quotations', 'quotations'], ['incentives', 'incentives'], ['agents', 'agents'],
+      ['contracts', 'agent_contracts'],
+    ])('GET /%s trae primero lo más nuevo, y paginar no repite ni saltea', async (url, table) => {
+      const expected = (await db.query(`SELECT id FROM ${table} WHERE deleted_at IS NULL ORDER BY created_at DESC, id LIMIT 20`)).map((r: any) => r.id);
+      const ids = async (query = '') => {
+        const { body } = await call('get', `/${url}${query}`).expect(200);
+        return (body.data ?? body).map((r: any) => r.id);
+      };
+      expect((await ids()).slice(0, 20)).toEqual(expected);
+      if (url === 'contracts') return; // no pagina en el servidor
+      expect([...await ids('?page=1&limit=10'), ...await ids('?page=2&limit=10')]).toEqual(expected);
+    });
+
     it('un campo no declarado se rechaza', () =>
       call('post', '/agencies', { code: 'X', name: 'X', inventado: 1 }).expect(400));
   });

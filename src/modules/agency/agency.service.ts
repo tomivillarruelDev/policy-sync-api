@@ -19,7 +19,7 @@ export class AgencyService {
   }
 
   findAll() {
-    return this.agencyRepository.find();
+    return this.agencyRepository.find({ order: { audit: { createdAt: 'DESC' }, id: 'ASC' } });
   }
 
   findOne(id: string) {

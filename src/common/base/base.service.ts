@@ -3,6 +3,7 @@ import {
     DeepPartial,
     FindManyOptions,
     FindOneOptions,
+    FindOptionsOrder,
     ObjectLiteral,
 } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
@@ -12,8 +13,20 @@ import { PaginatedResult } from '../interfaces/paginated-result.interface';
 export abstract class BaseService<T extends ObjectLiteral, R = T> {
     protected constructor(protected readonly repository: Repository<T>) { }
 
+    /**
+     * Orden por defecto: lo último que se cargó primero. Sin un orden, Postgres
+     * devuelve las filas como quiere y al paginar se repiten o se saltean.
+     */
+    private newestFirst(): FindOptionsOrder<T> {
+        const order: Record<string, any> = {};
+        const { propertiesMap } = this.repository.metadata;
+        if (propertiesMap['audit']) order['audit'] = { createdAt: 'DESC' };
+        if (propertiesMap['id']) order['id'] = 'ASC';
+        return order as FindOptionsOrder<T>;
+    }
+
     async findAll(options?: FindManyOptions<T>): Promise<R[]> {
-        const records = await this.repository.find(options);
+        const records = await this.repository.find({ order: this.newestFirst(), ...options });
         return records as unknown as R[];
     }
 
@@ -32,7 +45,7 @@ export abstract class BaseService<T extends ObjectLiteral, R = T> {
     ): Promise<PaginatedResult<R>> {
         // Sin parámetros de paginación → devolver todos los registros
         if (paginationDto.page === undefined && paginationDto.limit === undefined) {
-            const [records, total] = await this.repository.findAndCount(options);
+            const [records, total] = await this.repository.findAndCount({ order: this.newestFirst(), ...options });
             return {
                 data: records as unknown as R[],
                 meta: {
@@ -51,6 +64,7 @@ export abstract class BaseService<T extends ObjectLiteral, R = T> {
         const skip = (page - 1) * limit;
 
         const [records, total] = await this.repository.findAndCount({
+            order: this.newestFirst(),
             ...options,
             take: limit,
             skip,

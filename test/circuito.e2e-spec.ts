@@ -58,7 +58,7 @@ describe('Circuito del dinero (e2e)', () => {
         (SELECT id FROM policy_status WHERE slug = 'ACTIVE') AS "policyStatusId",
         (SELECT id FROM policy_category LIMIT 1) AS "policyCategoryId"
       FROM plans pl JOIN products p ON p.id = pl.product_id JOIN branches b ON b.id = p.branch_id
-      JOIN agent_contracts k ON k.insurer_id = b.insurer_id AND k.is_active LIMIT 1`);
+      JOIN agent_contracts k ON k.insurer_id = b.insurer_id AND k.is_active AND k.parent_agent_id IS NULL LIMIT 1`);
     base = { ...row, policyNumber: 'X', validityStart: '2026-01-01', validityEnd: '2027-01-01', issuedDate: '2026-01-01' };
   });
 
@@ -284,6 +284,94 @@ describe('Circuito del dinero (e2e)', () => {
   it('están los estados de AdminSEG', async () => {
     const slugs = (await db.query('SELECT slug FROM policy_status')).map((s: any) => s.slug);
     expect(slugs).toEqual(expect.arrayContaining(['IN_GRACE', 'LAPSED', 'PENDING_PAYMENT']));
+  });
+
+  describe('estructura de ventas', () => {
+    const contracts: string[] = [];
+    let agents: string[];
+    let insurerId: string;
+
+    // Agentes sin ningún contrato con la aseguradora de la póliza.
+    beforeAll(async () => {
+      insurerId = base.insurerId;
+      agents = (await db.query(
+        'SELECT id FROM agents WHERE id NOT IN (SELECT agent_id FROM agent_contracts WHERE insurer_id = $1) ORDER BY id LIMIT 9', [insurerId],
+      )).map((a: any) => a.id);
+    });
+    afterEach(async () => {
+      await db.query('UPDATE commissions SET contract_id = NULL WHERE contract_id = ANY($1)', [contracts]);
+      await db.query('DELETE FROM agent_contracts WHERE id = ANY($1)', [contracts.splice(0)]);
+    });
+
+    const link = async (agentId: string, parentAgentId: string | null, overridePercentage: number | null = null, status = 201) => {
+      const { body } = await call('post', '/contracts', {
+        agentId, insurerId, parentAgentId, overridePercentage, startDate: '2020-01-01',
+        levels: [{ levelName: 'QA', commissionPercentage: 12 }],
+      }).expect(status);
+      if (status === 201) contracts.push(body.id);
+      return body;
+    };
+    const paid = { commissionPercentage: 0, installments: [installment(1, 'PAID', { paymentDate: '2026-02-01' }), installment(2)] };
+    const summary = async (id: string) => (await commissions(id))
+      .map((c: any) => [c.agent_id, c.kind, Number(c.percentage), Number(c.commission_amount)])
+      .sort((a: any, b: any) => b[3] - a[3]);
+
+    it('cada superior cobra aparte y al anular el pago se revierte todo', async () => {
+      const [seller, chief, director] = agents;
+      await link(director, null);
+      await link(chief, director, 1);
+      await link(seller, chief, 2);
+      const policy = await createPolicy({ ...paid, agentId: seller });
+      expect(await summary(policy.id)).toEqual([[seller, 'DIRECT', 12, 60], [chief, 'OVERRIDE', 2, 10], [director, 'OVERRIDE', 1, 5]]);
+
+      const { body: list } = await call('get', '/commissions');
+      const override = list.find((c: any) => c.policyId === policy.id && c.agentId === chief);
+      expect(override.kind).toBe('OVERRIDE');
+      expect(override.sourceAgentName).toBeTruthy();
+
+      // El monto de la cuota cambia: cambian las tres.
+      const edited = policy.installments.map((i: any, n: number) => ({ ...i, amount: n ? 605 : 302.5 }));
+      await call('patch', `/policies/${policy.id}`, { installments: edited }).expect(200);
+      expect((await summary(policy.id)).map((c: any) => c[3])).toEqual([30, 5, 2.5]);
+      await setInstallments(policy, ['PENDING', 'PENDING']);
+      expect(await commissions(policy.id)).toHaveLength(0);
+    });
+
+    it('no admite ciclos ni más de 7 niveles', async () => {
+      expect((await link(agents[0], agents[0], 1, 400)).message).toBe('CONTRACT_HIERARCHY_CYCLE');
+      const first = await link(agents[0], agents[1], 1);
+      for (let n = 1; n < 6; n++) await link(agents[n], agents[n + 1], 1);
+      expect((await link(agents[6], agents[0], 1, 400)).message).toBe('CONTRACT_HIERARCHY_CYCLE');
+      expect((await link(agents[6], agents[7], 1, 400)).message).toBe('CONTRACT_HIERARCHY_TOO_DEEP');
+      expect((await link(agents[8], agents[0], 1, 400)).message).toBe('CONTRACT_HIERARCHY_TOO_DEEP');
+      const { body } = await call('patch', `/contracts/${first.id}`, { parentAgentId: null }).expect(200);
+      expect(body.parentAgentId).toBeNull();
+    });
+
+    it('al cambiar de agente, cada cobro comisiona a quien estaba ese día', async () => {
+      const [before, after, third] = agents;
+      for (const agent of [before, after, third]) await link(agent, null);
+      const policy = await createPolicy({ agentId: before, commissionPercentage: 0 });
+      const change = (agentId: string, commissionFrom: string, status = 201) =>
+        call('post', `/policies/${policy.id}/agent-changes`, { agentId, commissionFrom, notes: 'Traspaso' }).expect(status);
+      expect((await change(before, '2026-03-01', 400)).body.message).toBe('SAME_AGENT');
+      expect((await change(after, '2026-03-01')).body.agentId).toBe(after);
+      expect((await change(third, '2026-02-01', 400)).body.message).toBe('AGENT_CHANGE_BEFORE_LAST');
+
+      const pay = (dates: string[]) => call('patch', `/policies/${policy.id}`, {
+        installments: policy.installments.map((i: any, n: number) => ({ ...i, amount: 605, status: 'PAID', paymentDate: dates[n] })),
+      }).expect(200);
+      await pay(['2026-02-28', '2026-03-01']);
+      expect((await commissions(policy.id)).map((c: any) => c.agent_id)).toEqual([before, after]);
+
+      // Cambiarlo desde el formulario también queda en el historial.
+      await call('patch', `/policies/${policy.id}`, { agentId: third }).expect(200);
+      const { body: history } = await call('get', `/policies/${policy.id}/agent-changes`).expect(200);
+      expect(history.map((h: any) => h.newAgentId)).toEqual([third, after]);
+      expect(history[1]).toMatchObject({ previousAgentId: before, commissionFrom: '2026-03-01', notes: 'Traspaso' });
+      expect(history[1].previousAgentName).toBeTruthy();
+      expect(await commissions(policy.id)).toHaveLength(2);
+    });
   });
 
   describe('trámites de un siniestro', () => {

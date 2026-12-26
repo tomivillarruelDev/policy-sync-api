@@ -135,6 +135,9 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
         return plainToInstance(CommissionDto, {
             ...entity,
             agentName: agentCalculated,
+            sourceAgentName: entity.sourceAgent?.realPerson
+                ? `${entity.sourceAgent.realPerson.firstName} ${entity.sourceAgent.realPerson.lastName}`.trim()
+                : null,
             insurerName: insurerCalculated,
             policyNumber: policyCalculated,
             currency: entity.currency ?? entity.policy?.currency ?? null,
@@ -258,6 +261,7 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
             
             const [data, total] = await this.settlementsRepository.findAndCount({
                 relations: COMMISSION_SETTLEMENT_RELATIONS,
+                order: { audit: { createdAt: 'DESC' }, id: 'ASC' },
                 skip,
                 take: limit,
             });
@@ -277,6 +281,7 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
         
         const entities = await this.settlementsRepository.find({
             relations: COMMISSION_SETTLEMENT_RELATIONS,
+            order: { audit: { createdAt: 'DESC' }, id: 'ASC' },
         });
         return entities.map(item => this.toSettlementDto(item));
     }

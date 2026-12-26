@@ -1,10 +1,13 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { IsNull, Repository } from 'typeorm';
 import { Contract } from './entities/contract.entity';
 import { ContractLevel } from './entities/contract-level.entity';
 import { CreateContractDto } from './dto/create-contract.dto';
 import { UpdateContractDto } from './dto/update-contract.dto';
+
+/** Niveles de la estructura de ventas, contando al vendedor. */
+export const MAX_HIERARCHY_LEVELS = 7;
 
 @Injectable()
 export class ContractService {
@@ -33,12 +36,45 @@ export class ContractService {
     }
 
     const contract = this.contractRepository.create(contractEntity);
+    await this.assertHierarchy(contract);
     return this.contractRepository.save(contract);
+  }
+
+  /** Nadie puede ser superior de sí mismo, ni a través de otros, ni pasar de 7 niveles. */
+  private async assertHierarchy({ id, agentId, insurerId, parentAgentId, isActive }: Contract): Promise<void> {
+    if (!parentAgentId || isActive === false) return;
+
+    const contracts = await this.contractRepository.find({
+      where: { insurerId: insurerId ?? IsNull(), isActive: true },
+      loadEagerRelations: false,
+    });
+    const links = contracts.filter(c => c.parentAgentId && c.id !== id);
+    const superiors = (agent: string) => links.filter(c => c.agentId === agent).map(c => c.parentAgentId as string);
+    const team = (agent: string) => links.filter(c => c.parentAgentId === agent).map(c => c.agentId);
+
+    /** Niveles que hay desde `agent`, incluido, en una dirección. */
+    const levels = (agent: string, next: (agent: string) => string[], depth = 1): number => {
+      if (depth > MAX_HIERARCHY_LEVELS) return depth;
+      return Math.max(depth, ...next(agent).map(other => levels(other, next, depth + 1)));
+    };
+    const reaches = (agent: string, seen = new Set<string>()): boolean => {
+      if (agent === agentId) return true;
+      if (seen.has(agent)) return false;
+      seen.add(agent);
+      return superiors(agent).some(other => reaches(other, seen));
+    };
+
+    if (reaches(parentAgentId)) throw new BadRequestException('CONTRACT_HIERARCHY_CYCLE');
+    if (levels(parentAgentId, superiors) + levels(agentId, team) > MAX_HIERARCHY_LEVELS) {
+      throw new BadRequestException('CONTRACT_HIERARCHY_TOO_DEEP');
+    }
   }
 
   private readonly defaultRelations = [
     'agent',
     'agent.realPerson',
+    'parentAgent',
+    'parentAgent.realPerson',
     'agency',
     'insurer',
     'insurer.legalPerson',
@@ -48,7 +84,7 @@ export class ContractService {
   ];
 
   findAll() {
-    return this.contractRepository.find({ relations: this.defaultRelations });
+    return this.contractRepository.find({ relations: this.defaultRelations, order: { audit: { createdAt: 'DESC' }, id: 'ASC' } });
   }
 
   findOne(id: string) {
@@ -64,6 +100,7 @@ export class ContractService {
 
     // Actualizar campos escalares del contrato
     Object.assign(entity, contractData);
+    await this.assertHierarchy(entity);
     await this.contractRepository.save(entity);
 
     // Si se enviaron niveles, reemplazar los existentes

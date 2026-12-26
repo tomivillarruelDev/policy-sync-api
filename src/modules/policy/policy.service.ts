@@ -14,9 +14,11 @@ import { PolicyDependent } from './entities/policy-dependent.entity';
 import { PolicyBeneficiary } from './entities/policy-beneficiary.entity';
 import { PolicyAdditionalCoverage } from './entities/policy-additional-coverage.entity';
 import { PolicyEndorsement } from './entities/policy-endorsement.entity';
-import { PolicyBillingService } from './policy-billing.service';
+import { NOT_ISSUED, PolicyBillingService } from './policy-billing.service';
 import { CreatePolicyDto } from './dto/create-policy.dto';
 import { UpdatePolicyDto } from './dto/update-policy.dto';
+import { ChangeAgentDto } from './dto/change-agent.dto';
+import { PolicyAgentChange } from './entities/policy-agent-change.entity';
 import { CancelPolicyDto } from './dto/cancel-policy.dto';
 import { PolicyDto } from './dto/policy.dto';
 import { POLICY_CHILD_RELATIONS, POLICY_FIND_OPTIONS } from '../person/common/constants/relations.constant';
@@ -103,7 +105,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
 
 
   async findAll(): Promise<PolicyDto[]> {
-    return this.toDtos(await this.policyRepository.find(POLICY_FIND_OPTIONS));
+    return this.toDtos(await this.policyRepository.find({ ...POLICY_FIND_OPTIONS, order: { audit: { createdAt: 'DESC' }, id: 'ASC' } }));
   }
 
   async findAllPaginated(paginationDto: PaginationDto): Promise<PaginatedResult<PolicyDto>> {
@@ -199,10 +201,14 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
         ...updateData
       } = updateDto;
 
+      const agentBefore = await this.findSeller(qr.manager, id);
+
       // Actualizar campos escalares
       Object.assign(policy, this.stripUndefined(updateData));
       this.assignRelationIds(policy, updateDto);
       await policyRepo.save(policy);
+
+      if (updateDto.agentId) await this.recordAgentChange(qr.manager, id, agentBefore, updateDto.agentId);
 
       const installmentsBefore = await this.billing.snapshot(qr.manager, id);
 
@@ -348,6 +354,74 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       { id, ...(from ? { policyStatus: { id: idOf(from) } } : {}) },
       { policyStatus: { id: target } },
     );
+  }
+
+  // ── Cambio de agente ──
+
+  async findAgentChanges(policyId: string) {
+    const changes = await this.dataSource.getRepository(PolicyAgentChange).find({
+      where: { policyId },
+      relations: ['previousAgent', 'newAgent'],
+      order: { commissionFrom: 'DESC', audit: { createdAt: 'DESC' } },
+    });
+    const name = ({ realPerson }: PolicyAgentChange['newAgent']) => `${realPerson.firstName} ${realPerson.lastName}`.trim();
+    return changes.map(({ previousAgent, newAgent, audit, policy: _policy, ...change }) => ({
+      ...change,
+      previousAgentName: name(previousAgent),
+      newAgentName: name(newAgent),
+      createdByName: audit.createdByName ?? null,
+    }));
+  }
+
+  async changeAgent(id: string, { agentId, commissionFrom, notes }: ChangeAgentDto): Promise<PolicyDto> {
+    await this.dataSource.transaction(async manager => {
+      const policy = await manager.findOne(Policy, {
+        where: { id },
+        loadEagerRelations: false,
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!policy) throw new NotFoundException(`Policy with id ${id} not found`);
+
+      const before = await this.findSeller(manager, id);
+      if (before.agentId === agentId) throw new BadRequestException('SAME_AGENT');
+      await manager.update(Policy, id, { agent: { id: agentId } });
+      await this.recordAgentChange(manager, id, before, agentId, commissionFrom.slice(0, 10), notes);
+    });
+    return this.findOne(id);
+  }
+
+  private async findSeller(manager: EntityManager, id: string): Promise<{ agentId?: string; isIssued: boolean }> {
+    const policy = await manager.findOneOrFail(Policy, {
+      where: { id },
+      relations: ['agent', 'policyStatus'],
+      loadEagerRelations: false,
+    });
+    return { agentId: policy.agent?.id, isIssued: !NOT_ISSUED.includes(policy.policyStatus?.slug) };
+  }
+
+  /** Sin fecha (cambio desde el formulario) rige desde hoy. Antes de emitir no hay nada que repartir. */
+  private async recordAgentChange(
+    manager: EntityManager,
+    policyId: string,
+    before: { agentId?: string; isIssued: boolean },
+    newAgentId: string,
+    commissionFrom?: string,
+    notes?: string,
+  ): Promise<void> {
+    if (!before.agentId || !before.isIssued || before.agentId === newAgentId) return;
+
+    const last = await manager.findOne(PolicyAgentChange, { where: { policyId }, order: { commissionFrom: 'DESC' } });
+    if (commissionFrom && last && commissionFrom < last.commissionFrom) {
+      throw new BadRequestException('AGENT_CHANGE_BEFORE_LAST');
+    }
+    const today = localDay();
+    await manager.save(manager.create(PolicyAgentChange, {
+      policyId,
+      previousAgentId: before.agentId,
+      newAgentId,
+      commissionFrom: commissionFrom ?? (last && last.commissionFrom > today ? last.commissionFrom : today),
+      notes: notes || null,
+    }));
   }
 
   // ── Cancelación ──

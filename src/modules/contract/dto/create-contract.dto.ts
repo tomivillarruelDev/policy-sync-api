@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsOptional, IsString, IsUUID, IsBoolean, IsDateString, IsArray, ValidateNested } from 'class-validator';
+import { IsNotEmpty, IsOptional, IsString, IsUUID, IsBoolean, IsDateString, IsArray, ValidateNested, IsNumber, Max, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateContractLevelDto {
@@ -34,6 +34,16 @@ export class CreateContractDto {
   @IsUUID()
   @IsOptional()
   insurerId?: string;
+
+  @IsUUID()
+  @IsOptional()
+  parentAgentId?: string | null;
+
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  @IsOptional()
+  overridePercentage?: number | null;
 
   @IsDateString()
   @IsOptional()

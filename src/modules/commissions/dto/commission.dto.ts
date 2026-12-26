@@ -20,6 +20,13 @@ export class CommissionDto {
     agentName: string;
 
     @Expose()
+    kind: string;
+
+    // Quién vendió, cuando la comisión es de un superior.
+    @Expose()
+    sourceAgentName: string | null;
+
+    @Expose()
     insurerId: string;
 
     @Expose()

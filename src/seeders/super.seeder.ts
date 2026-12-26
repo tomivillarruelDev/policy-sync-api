@@ -466,7 +466,11 @@ export class SuperSeeder {
                 .filter((ins, idx, all) => ins && all.indexOf(ins) === idx);
             for (const [k, insurer] of agentInsurers.entries()) {
                 try {
+                    // Uno de cada dos tiene superior entre los que ya trabajan con esa aseguradora.
+                    const colleagues = agentsByInsurer.get(insurer.id) ?? [];
+                    const superior = m % 2 ? colleagues[(colleagues.length - 1) >> 1] : undefined;
                     await this.contractService.create({
+                        ...(superior ? { parentAgentId: superior.id, overridePercentage: 2 } : {}),
                         contractNumber: `CTR-${agentCode}-${k + 1}`,
                         agentId: agent.id,
                         agencyId: selectedAgency?.id,
@@ -1047,6 +1051,7 @@ export class SuperSeeder {
                     policy_beneficiaries,
                     policy_additional_coverages,
                     policy_endorsements,
+                    policy_agent_changes,
                     policies,
                     plans,
                     riders,

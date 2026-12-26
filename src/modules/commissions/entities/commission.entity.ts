@@ -72,6 +72,18 @@ export class Commission {
     @JoinColumn({ name: 'contract_id' })
     contract: Contract;
 
+    /** DIRECT: lo que cobra quien vendió. OVERRIDE: lo que cobra un superior por esa venta. */
+    @Column({ type: 'varchar', length: 10, default: 'DIRECT' })
+    kind: 'DIRECT' | 'OVERRIDE';
+
+    /** Quién vendió, cuando la comisión es de un superior. */
+    @Column({ name: 'source_agent_id', type: 'uuid', nullable: true })
+    sourceAgentId: string | null;
+
+    @ManyToOne(() => Agent, { nullable: true, onDelete: 'SET NULL' })
+    @JoinColumn({ name: 'source_agent_id' })
+    sourceAgent: Agent | null;
+
     @Column({ name: 'settlement_id', type: 'uuid', nullable: true })
     settlementId: string;
 

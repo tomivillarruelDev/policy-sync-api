@@ -12,6 +12,7 @@ import {
 import { PolicyService } from './policy.service';
 import { CreatePolicyDto } from './dto/create-policy.dto';
 import { UpdatePolicyDto } from './dto/update-policy.dto';
+import { ChangeAgentDto } from './dto/change-agent.dto';
 import { CancelPolicyDto } from './dto/cancel-policy.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
@@ -64,6 +65,16 @@ export class PolicyController {
     @Param('installmentId', ParseUUIDPipe) installmentId: string,
   ) {
     return this.policyService.setInstallmentPaid(id, installmentId, false);
+  }
+
+  @Get(':id/agent-changes')
+  findAgentChanges(@Param('id', ParseUUIDPipe) id: string) {
+    return this.policyService.findAgentChanges(id);
+  }
+
+  @Post(':id/agent-changes')
+  changeAgent(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ChangeAgentDto) {
+    return this.policyService.changeAgent(id, dto);
   }
 
   @Post(':id/cancel')

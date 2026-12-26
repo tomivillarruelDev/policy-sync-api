@@ -2,6 +2,8 @@ export const COMMISSION_RELATIONS = [
     'policy',
     'agent',
     'agent.realPerson',
+    'sourceAgent',
+    'sourceAgent.realPerson',
     'insurer',
     'insurer.legalPerson',
     'settlement',

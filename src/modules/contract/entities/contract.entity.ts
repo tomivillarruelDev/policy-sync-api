@@ -34,6 +34,18 @@ export class Contract {
   @JoinColumn({ name: 'insurer_id' })
   insurer: Insurer | null;
 
+  /** Superior de este agente para esta aseguradora. De acá sale la estructura de ventas. */
+  @Column({ name: 'parent_agent_id', type: 'uuid', nullable: true })
+  parentAgentId: string | null;
+
+  @ManyToOne(() => Agent, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'parent_agent_id' })
+  parentAgent: Agent | null;
+
+  /** % que cobra el superior por lo que vende este agente. Se suma al del agente. */
+  @Column({ name: 'override_percentage', type: 'numeric', precision: 5, scale: 2, nullable: true })
+  overridePercentage: number | null;
+
   @Column({ name: 'start_date', type: 'date' })
   startDate: string;
 

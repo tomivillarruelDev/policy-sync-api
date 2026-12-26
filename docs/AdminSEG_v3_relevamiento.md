@@ -97,9 +97,9 @@ Leer esto para saber por dónde seguir. Marcar cada ítem recién cuando tenga t
 - [x] Motivo y fecha de cancelación: anula las cuotas impagas que vencen después. Suspensión de comisión por fechas.
 
 ## Fase 3: estructura de ventas
-- [ ] Agente padre en el contrato y jerarquía de hasta 7 niveles.
-- [ ] Override: comisión del superior sobre lo que vende su equipo.
-- [ ] Cambio de agente con historial y fechas de comisión.
+- [x] Agente padre en el contrato y jerarquía de hasta 7 niveles, por aseguradora. Pantalla en Contactos → Estructura de ventas.
+- [x] Override: comisión del superior sobre lo que vende su equipo. **Se suma** a la del vendedor; el % va en el contrato del que vende.
+- [x] Cambio de agente con historial y fecha desde la que comisiona el nuevo. Sin aprobación previa, que AdminSEG sí tiene.
 
 ## Fase 4: trabajo diario
 - [ ] Tareas (responsable, prioridad, vencimiento, calendario) en pólizas, siniestros y CRM.

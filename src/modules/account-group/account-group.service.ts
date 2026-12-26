@@ -19,7 +19,7 @@ export class AccountGroupService {
   }
 
   findAll() {
-    return this.accountGroupRepository.find();
+    return this.accountGroupRepository.find({ order: { audit: { createdAt: 'DESC' }, id: 'ASC' } });
   }
 
   findOne(id: string) {

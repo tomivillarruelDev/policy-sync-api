@@ -13,7 +13,7 @@ describe('Circuito del dinero (e2e)', () => {
   let base: any;
   const created: string[] = [];
 
-  const call = (method: 'get' | 'post' | 'patch' | 'delete', url: string, body?: object) => {
+  const call = (method: 'get' | 'post' | 'patch' | 'put' | 'delete', url: string, body?: object) => {
     const req = request(app.getHttpServer())[method](`/api${url}`).set('Authorization', `Bearer ${token}`);
     return body ? req.send(body) : req;
   };
@@ -66,6 +66,7 @@ describe('Circuito del dinero (e2e)', () => {
     if (created.length) {
       await db.query('DELETE FROM cash_flows WHERE policy_id = ANY($1)', [created]);
       await db.query('DELETE FROM commissions WHERE policy_id = ANY($1)', [created]);
+      await db.query('DELETE FROM claims WHERE policy_id = ANY($1)', [created]);
       await db.query('UPDATE policies SET previous_policy_id = NULL WHERE id = ANY($1)', [created]);
       await db.query('DELETE FROM policies WHERE id = ANY($1)', [created]);
       await db.query(`DELETE FROM cash_flows WHERE reference_number LIKE 'QA-%'`);
@@ -229,6 +230,101 @@ describe('Circuito del dinero (e2e)', () => {
       const old = await createPolicy({ validityEnd: soon(20) });
       await createPolicy({ previousPolicyId: old.id, policyStatusId: quoted });
       expect(await slug(old.id)).toBe('ACTIVE');
+    });
+  });
+
+  describe('cancelación', () => {
+    const ago = (days: number) => new Date(Date.now() - days * 86400000).toISOString().slice(0, 10);
+    const statuses = (body: any) => body.installments.map((i: any) => i.status);
+    const quotas = [40, 20, -20, -50].map((days, n) => installment(n + 1, 'PENDING', { dueDate: ago(days) }));
+
+    it('anula sólo las cuotas que vencen después de la fecha', async () => {
+      const policy = await createPolicy({ installments: [{ ...quotas[0], status: 'PAID' }, ...quotas.slice(1)] });
+      const cancel = (extra = {}) => call('post', `/policies/${policy.id}/cancel`, { date: ago(5), reason: 'CLIENT_REQUEST', ...extra });
+      expect((await cancel({ date: ago(-5) }).expect(400)).body.message).toBe('CANCELLATION_DATE_IN_FUTURE');
+      await cancel({ reason: 'NADA' }).expect(400);
+
+      const { body } = await cancel({ notes: 'Vendió el auto' }).expect(201);
+      expect(body).toMatchObject({
+        policyStatusSlug: 'CANCELLED', cancellationDate: ago(5), cancellationReason: 'CLIENT_REQUEST', cancellationNotes: 'Vendió el auto',
+      });
+      expect(statuses(body)).toEqual(['PAID', 'PENDING', 'CANCELLED', 'CANCELLED']);
+      expect((await cancel().expect(400)).body.message).toBe('POLICY_ALREADY_CANCELLED');
+
+      // Lo cobrado queda y la deuda anterior se puede cobrar.
+      expect(await movements(policy.id)).toHaveLength(1);
+      await call('post', `/policies/${policy.id}/installments/${body.installments[1].id}/payment`).expect(201);
+      await call('post', `/policies/${policy.id}/installments/${body.installments[2].id}/payment`).expect(400);
+      expect(await movements(policy.id)).toHaveLength(2);
+    });
+
+    it('cambiar el estado desde el formulario hace lo mismo, y reactivarla limpia los datos', async () => {
+      const [{ id: cancelled }] = await db.query(`SELECT id FROM policy_status WHERE slug = 'CANCELLED'`);
+      const policy = await createPolicy({ installments: quotas });
+      const { body } = await call('patch', `/policies/${policy.id}`, { policyStatusId: cancelled }).expect(200);
+      expect(body.cancellationDate).toBeTruthy();
+      expect(statuses(body)).toEqual(['PENDING', 'PENDING', 'CANCELLED', 'CANCELLED']);
+      const { body: active } = await call('patch', `/policies/${policy.id}`, { policyStatusId: base.policyStatusId }).expect(200);
+      expect(active).toMatchObject({ policyStatusSlug: 'ACTIVE', cancellationDate: null, cancellationReason: null });
+    });
+  });
+
+  it('con la comisión suspendida se cobra pero no se comisiona', async () => {
+    const paid = (paymentDate: string) => ({ installments: [installment(1, 'PAID', { paymentDate })] });
+    const range = { commissionSuspendedFrom: '2026-02-01', commissionSuspendedTo: '2026-02-28' };
+    const inside = await createPolicy({ ...range, ...paid('2026-02-28') });
+    expect(await movements(inside.id)).toHaveLength(1);
+    expect(await commissions(inside.id)).toHaveLength(0);
+    const after = await createPolicy({ ...range, ...paid('2026-03-01') });
+    expect(await commissions(after.id)).toHaveLength(1);
+    const openEnded = await createPolicy({ commissionSuspendedFrom: '2026-02-01', ...paid('2026-09-01') });
+    expect(await commissions(openEnded.id)).toHaveLength(0);
+  });
+
+  it('están los estados de AdminSEG', async () => {
+    const slugs = (await db.query('SELECT slug FROM policy_status')).map((s: any) => s.slug);
+    expect(slugs).toEqual(expect.arrayContaining(['IN_GRACE', 'LAPSED', 'PENDING_PAYMENT']));
+  });
+
+  describe('trámites de un siniestro', () => {
+    const procedure = (extra = {}) => ({ procedureType: 'Reparación', amountClaimed: 1000, deductible: 100, amountApproved: 700, ...extra });
+    const details = (extra = {}) => ({ procedures: [], invoices: [], requirements: [], ...extra });
+    const createClaim = async () => (await call('post', '/claims', {
+      policyId: (await createPolicy()).id, incidentDate: '2026-01-05', claimDate: '2026-01-06', amountClaimed: 50,
+    }).expect(201)).body;
+
+    it('guarda las listas, suma los importes y conserva los ids', async () => {
+      const claim = await createClaim();
+      const url = `/claims/${claim.id}/details`;
+      const { body } = await call('put', url, details({
+        procedures: [procedure({ reportDate: '2026-01-07' }), procedure({ amountClaimed: 0.2, deductible: 0, amountApproved: 0.1 })],
+        invoices: [{ invoiceNumber: 'A-1', amount: 700, paymentDate: '2026-02-01' }],
+        requirements: [{ description: 'Denuncia', completed: false }],
+      })).expect(200);
+      expect(body.currency).toBe('ARS');
+      expect(body.procedures[0]).toMatchObject({ reportDate: '2026-01-07', deductible: 100 });
+      expect(body.requirements).toMatchObject([{ description: 'Denuncia', completed: false }]);
+      const read = async () => (await call('get', `/claims/${claim.id}`).expect(200)).body;
+      expect(await read()).toMatchObject({ amountClaimed: '1000.20', amountApproved: '700.10' });
+
+      // El formulario del siniestro no pisa la suma.
+      await call('patch', `/claims/${claim.id}`, { amountClaimed: 5, description: 'x' }).expect(200);
+      expect(await read()).toMatchObject({ amountClaimed: '1000.20', description: 'x' });
+
+      const { body: again } = await call('put', url, details({ procedures: [body.procedures[0]] })).expect(200);
+      expect(again.procedures.map((p: any) => p.id)).toEqual([body.procedures[0].id]);
+      expect(again.invoices).toHaveLength(0);
+
+      // Un id ajeno no le saca la fila al otro siniestro.
+      const other = await createClaim();
+      await call('put', `/claims/${other.id}/details`, details({ procedures: [body.procedures[0]] })).expect(200);
+      expect((await call('get', url)).body.procedures).toHaveLength(1);
+    });
+
+    it('no aprueba más de lo reclamado', async () => {
+      const claim = await createClaim();
+      const { body } = await call('put', `/claims/${claim.id}/details`, details({ procedures: [procedure({ amountApproved: 901 })] })).expect(400);
+      expect(body.message).toBe('CLAIM_AMOUNTS_EXCEEDED');
     });
   });
 

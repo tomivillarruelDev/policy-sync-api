@@ -92,9 +92,9 @@ Leer esto para saber por dónde seguir. Marcar cada ítem recién cuando tenga t
 - [x] Empresas como asegurado (tipo Persona o Empresa en el alta de cliente; después no cambia).
 - [x] Prospecto → cliente (persona o empresa): se carga sin cliente y se convierte desde Ventas.
 - [x] Pantallas propias de Pagos (cobrar y anular), Renovaciones y Pendientes.
-- [ ] Pantalla Por estado, y estados que faltan (en gracia, caduca, pendiente de pago).
-- [ ] Siniestros con varios trámites, deducibles y facturas.
-- [ ] Motivo y fecha de cancelación. Suspensión de comisión por fechas.
+- [x] Pantalla Por estado, y estados que faltan (en gracia, caduca, pendiente de pago). Se asignan a mano: no cambian solos.
+- [x] Siniestros con varios trámites, deducibles, facturas y requisitos. Los importes van en la moneda de la póliza y el total del siniestro es la suma de los trámites.
+- [x] Motivo y fecha de cancelación: anula las cuotas impagas que vencen después. Suspensión de comisión por fechas.
 
 ## Fase 3: estructura de ventas
 - [ ] Agente padre en el contrato y jerarquía de hasta 7 niveles.

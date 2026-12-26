@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PolicyStatus } from '../modules/policy/catalogs/policy-status/policy-status.entity';
+import { POLICY_STATUSES } from '../modules/policy/catalogs/policy-status/policy-status.constants';
 
 @Injectable()
 export class PolicyStatusSeeder {
@@ -14,17 +15,7 @@ export class PolicyStatusSeeder {
 
     async seed() {
         this.logger.log('--- Iniciando carga de estados de pólizas ---');
-        const statuses = [
-            { name: 'Quoted', slug: 'QUOTED', nameEs: 'Cotizada' },
-            { name: 'Pending', slug: 'PENDING', nameEs: 'Pendiente' },
-            { name: 'Active', slug: 'ACTIVE', nameEs: 'Vigente' },
-            { name: 'Cancelled', slug: 'CANCELLED', nameEs: 'Anulada' },
-            { name: 'Expired', slug: 'EXPIRED', nameEs: 'Vencida' },
-            { name: 'Renewed', slug: 'RENEWED', nameEs: 'Renovada' },
-            { name: 'Non Renewed', slug: 'NON_RENEWED', nameEs: 'No Renovada' },
-        ];
-
-        for (const statusData of statuses) {
+        for (const statusData of POLICY_STATUSES) {
             const existing = await this.policyStatusRepo.findOne({
                 where: { slug: statusData.slug },
             });

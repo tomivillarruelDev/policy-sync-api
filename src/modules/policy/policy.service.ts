@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, DataSource, EntityManager, In, Not, ObjectLiteral, QueryRunner, Repository } from 'typeorm';
+import { Between, DataSource, EntityManager, In, MoreThan, Not, ObjectLiteral, QueryRunner, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { BaseService } from '../../common/base/base.service';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
@@ -17,10 +17,17 @@ import { PolicyEndorsement } from './entities/policy-endorsement.entity';
 import { PolicyBillingService } from './policy-billing.service';
 import { CreatePolicyDto } from './dto/create-policy.dto';
 import { UpdatePolicyDto } from './dto/update-policy.dto';
+import { CancelPolicyDto } from './dto/cancel-policy.dto';
 import { PolicyDto } from './dto/policy.dto';
 import { POLICY_CHILD_RELATIONS, POLICY_FIND_OPTIONS } from '../person/common/constants/relations.constant';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
 import { generateAutoCode } from 'src/common/utils/code-generator.util';
+
+/** Hoy, YYYY-MM-DD, en la hora del servidor. */
+const localDay = () => {
+  const now = new Date();
+  return new Date(now.getTime() - now.getTimezoneOffset() * 60_000).toISOString().slice(0, 10);
+};
 
 @Injectable()
 export class PolicyService extends BaseService<Policy, PolicyDto> {
@@ -81,6 +88,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       if (installments?.length) await this.saveChildren(r.installment, installments, d => this.mapInstallment(d, saved.id));
       if (endorsements?.length) await this.saveChildren(r.endorsement, endorsements, d => this.mapEndorsement(d, saved.id));
 
+      await this.syncCancellation(qr.manager, saved.id);
       await this.billing.sync(qr.manager, saved.id, new Map());
 
       await qr.commitTransaction();
@@ -208,6 +216,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       await this.replaceChildren(r.installment, id, installments, d => this.mapInstallment(d, id));
       await this.replaceChildren(r.endorsement, id, endorsements, d => this.mapEndorsement(d, id));
 
+      await this.syncCancellation(qr.manager, id);
       await this.billing.sync(qr.manager, id, installmentsBefore);
 
       await qr.commitTransaction();
@@ -293,7 +302,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
     const policies = await this.policyRepository.find({
       ...POLICY_FIND_OPTIONS,
       where: {
-        policyStatus: { slug: In(['ACTIVE', 'EXPIRED']) },
+        policyStatus: { slug: In(['ACTIVE', 'IN_GRACE', 'EXPIRED']) },
         validityEnd: Between(new Date(Date.now() - 90 * day), new Date(Date.now() + 365 * day)),
       },
       order: { validityEnd: 'ASC' },
@@ -338,6 +347,66 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       Policy,
       { id, ...(from ? { policyStatus: { id: idOf(from) } } : {}) },
       { policyStatus: { id: target } },
+    );
+  }
+
+  // ── Cancelación ──
+
+  async cancel(id: string, { date, reason, notes }: CancelPolicyDto): Promise<PolicyDto> {
+    const day = date.slice(0, 10);
+    // El cambio de estado es inmediato: no hay cancelaciones programadas.
+    if (day > localDay()) throw new BadRequestException('CANCELLATION_DATE_IN_FUTURE');
+
+    await this.dataSource.transaction(async manager => {
+      const policy = await manager.findOne(Policy, {
+        where: { id },
+        loadEagerRelations: false,
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!policy) throw new NotFoundException(`Policy with id ${id} not found`);
+
+      const cancelled = await manager.findOneByOrFail(PolicyStatus, { slug: 'CANCELLED' });
+      const isCancelled = await manager.exists(Policy, {
+        where: { id, policyStatus: { id: cancelled.id } },
+        loadEagerRelations: false,
+      });
+      if (isCancelled) throw new BadRequestException('POLICY_ALREADY_CANCELLED');
+
+      await manager.update(Policy, id, {
+        policyStatus: { id: cancelled.id },
+        cancellationReason: reason,
+        cancellationNotes: notes || null,
+      });
+      await this.syncCancellation(manager, id, day);
+    });
+    return this.findOne(id);
+  }
+
+  /**
+   * Al pasar a anulada, da de baja las cuotas impagas que vencen después de la
+   * fecha: lo anterior se sigue debiendo. También cubre el cambio de estado
+   * hecho desde el formulario. Si deja de estar anulada, limpia los datos.
+   */
+  private async syncCancellation(manager: EntityManager, id: string, date = localDay()): Promise<void> {
+    const policy = await manager.findOneOrFail(Policy, {
+      where: { id },
+      relations: ['policyStatus'],
+      loadEagerRelations: false,
+    });
+
+    if (policy.policyStatus?.slug !== 'CANCELLED') {
+      if (policy.cancellationDate) {
+        await manager.update(Policy, id, { cancellationDate: null, cancellationReason: null, cancellationNotes: null });
+      }
+      return;
+    }
+    if (policy.cancellationDate) return;
+
+    await manager.update(Policy, id, { cancellationDate: date });
+    await manager.update(
+      PolicyInstallment,
+      { policy: { id }, status: In(['PENDING', 'OVERDUE']), dueDate: MoreThan(date as any) },
+      { status: 'CANCELLED' },
     );
   }
 

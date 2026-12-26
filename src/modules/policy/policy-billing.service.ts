@@ -12,7 +12,7 @@ const PAID = 'PAID';
 const SETTLED = 'SETTLED';
 
 /** Estados en los que la póliza todavía no está emitida, o ya no corre. */
-const NOT_ISSUED = ['QUOTED', 'PENDING', 'CANCELLED'];
+const NOT_ISSUED = ['QUOTED', 'PENDING', 'PENDING_PAYMENT', 'LAPSED', 'CANCELLED'];
 
 /** Cuota tal como estaba antes de guardar la póliza. */
 export type InstallmentSnapshot = Map<string, { status: string }>;
@@ -161,7 +161,7 @@ export class PolicyBillingService {
   private async createCommission(
     manager: EntityManager, policy: Policy, premiumAmount: number, date: Date, installmentId?: string,
   ): Promise<void> {
-    if (!policy.agent) return;
+    if (!policy.agent || this.isSuspended(policy, date)) return;
 
     const { percentage, contractId } = await this.resolveRate(manager, policy, date);
     if (!percentage) return;
@@ -215,6 +215,13 @@ export class PolicyBillingService {
       percentage: Number(policy.commissionPercentage) || Number(level?.commissionPercentage) || 0,
       contractId: contract?.id,
     };
+  }
+
+  /** La comisión está suspendida en esa fecha, extremos incluidos. */
+  private isSuspended({ commissionSuspendedFrom: from, commissionSuspendedTo: to }: Policy, date: Date): boolean {
+    if (!from && !to) return false;
+    const day = (typeof date === 'string' ? date : new Date(date).toISOString()).slice(0, 10);
+    return (!from || day >= from) && (!to || day <= to);
   }
 
   private commissionablePremium(policy: Policy): number {

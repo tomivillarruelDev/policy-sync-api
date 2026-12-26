@@ -110,6 +110,23 @@ export class Policy {
   @Column({ name: 'commission_percentage', type: 'decimal', precision: 5, scale: 2, nullable: true })
   commissionPercentage: number;
 
+  /** Entre estas fechas los cobros no comisionan. Sin "hasta": indefinido. */
+  @Column({ name: 'commission_suspended_from', type: 'date', nullable: true })
+  commissionSuspendedFrom: string | null;
+
+  @Column({ name: 'commission_suspended_to', type: 'date', nullable: true })
+  commissionSuspendedTo: string | null;
+
+  // --- Cancelación ---
+  @Column({ name: 'cancellation_date', type: 'date', nullable: true })
+  cancellationDate: string | null;
+
+  @Column({ name: 'cancellation_reason', type: 'varchar', nullable: true })
+  cancellationReason: string | null;
+
+  @Column({ name: 'cancellation_notes', type: 'text', nullable: true })
+  cancellationNotes: string | null;
+
   @Column({ name: 'payment_frequency', nullable: true })
   paymentFrequency: string;
 

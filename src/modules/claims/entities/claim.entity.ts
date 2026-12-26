@@ -1,9 +1,12 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, OneToMany, JoinColumn } from 'typeorm';
 import { AuditableEntity } from 'src/common/entities/auditable.entity';
 import { Policy } from 'src/modules/policy/entities/policy.entity';
 import { Client } from 'src/modules/clients/entities/client.entity';
 import { Insurer } from 'src/modules/insurer/entities/insurer.entity';
 import { Branch } from 'src/modules/branch/entities/branch.entity';
+import { ClaimProcedure } from './claim-procedure.entity';
+import { ClaimInvoice } from './claim-invoice.entity';
+import { ClaimRequirement } from './claim-requirement.entity';
 import { ClaimStatus } from '../enums/claim-status.enum';
 
 @Entity('claims')
@@ -98,6 +101,15 @@ export class Claim {
 
     @Column({ name: 'description', type: 'text', nullable: true })
     description: string;
+
+    @OneToMany(() => ClaimProcedure, procedure => procedure.claim)
+    procedures: ClaimProcedure[];
+
+    @OneToMany(() => ClaimInvoice, invoice => invoice.claim)
+    invoices: ClaimInvoice[];
+
+    @OneToMany(() => ClaimRequirement, requirement => requirement.claim)
+    requirements: ClaimRequirement[];
 
     @Column(() => AuditableEntity, { prefix: false })
     audit: AuditableEntity;

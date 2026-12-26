@@ -108,6 +108,21 @@ export class PolicyDto {
     commissionPercentage: number;
 
     @Expose()
+    commissionSuspendedFrom: string | null;
+
+    @Expose()
+    commissionSuspendedTo: string | null;
+
+    @Expose()
+    cancellationDate: string | null;
+
+    @Expose()
+    cancellationReason: string | null;
+
+    @Expose()
+    cancellationNotes: string | null;
+
+    @Expose()
     paymentFrequency: string;
 
     @Expose()

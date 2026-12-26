@@ -305,6 +305,14 @@ export class CreatePolicyDto {
   commissionPercentage?: number;
 
   @IsOptional()
+  @IsDateString()
+  commissionSuspendedFrom?: string | null;
+
+  @IsOptional()
+  @IsDateString()
+  commissionSuspendedTo?: string | null;
+
+  @IsOptional()
   @IsString()
   paymentFrequency?: string;
 

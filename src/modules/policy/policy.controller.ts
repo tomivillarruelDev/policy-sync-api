@@ -12,6 +12,7 @@ import {
 import { PolicyService } from './policy.service';
 import { CreatePolicyDto } from './dto/create-policy.dto';
 import { UpdatePolicyDto } from './dto/update-policy.dto';
+import { CancelPolicyDto } from './dto/cancel-policy.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
 @Controller('policies')
@@ -63,6 +64,11 @@ export class PolicyController {
     @Param('installmentId', ParseUUIDPipe) installmentId: string,
   ) {
     return this.policyService.setInstallmentPaid(id, installmentId, false);
+  }
+
+  @Post(':id/cancel')
+  cancel(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CancelPolicyDto) {
+    return this.policyService.cancel(id, dto);
   }
 
   @Get(':id')

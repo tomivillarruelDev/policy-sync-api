@@ -1,7 +1,8 @@
-import { Controller, Get, Post, Body, Patch, Param, Delete, Query } from '@nestjs/common';
+import { Controller, Get, Post, Body, Patch, Param, Delete, Query, Put, ParseUUIDPipe } from '@nestjs/common';
 import { ClaimsService } from './claims.service';
 import { CreateClaimDto } from './dto/create-claim.dto';
 import { UpdateClaimDto } from './dto/update-claim.dto';
+import { ClaimDetailsDto } from './dto/claim-details.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
 @Controller('claims')
@@ -24,6 +25,16 @@ export class ClaimsController {
     @Get(':id')
     findOne(@Param('id') id: string) {
         return this.service.findOne(id);
+    }
+
+    @Get(':id/details')
+    findDetails(@Param('id', ParseUUIDPipe) id: string) {
+        return this.service.findDetails(id);
+    }
+
+    @Put(':id/details')
+    saveDetails(@Param('id', ParseUUIDPipe) id: string, @Body() dto: ClaimDetailsDto) {
+        return this.service.saveDetails(id, dto);
     }
 
     @Patch(':id')

@@ -839,7 +839,7 @@ export class SuperSeeder {
                     ? faker.helpers.arrayElement(bienes).id
                     : 'GLOBAL';
 
-                await this.claimsService.create({
+                const claim = await this.claimsService.create({
                     policyId: item.policy.id,
                     policyNumber: item.policy.policyNumber,
                     clientId: item.client.id,
@@ -869,6 +869,23 @@ export class SuperSeeder {
                         'Incendio parcial en tablero eléctrico comercial',
                     ]),
                 });
+                if (faker.datatype.boolean(0.4)) {
+                    await this.claimsService.saveDetails(claim.id, {
+                        procedures: [{
+                            procedureType: faker.helpers.arrayElement(['Reparación', 'Reposición', 'Reintegro de gastos']),
+                            paymentType: 'BANK_TRANSFER',
+                            reportDate: new Date(incDate.getTime() + 86400000 * 3).toISOString().slice(0, 10),
+                            amountClaimed,
+                            deductible: 0,
+                            amountApproved: approved,
+                        }],
+                        invoices: [],
+                        requirements: [
+                            { description: 'Denuncia del siniestro', completed: true },
+                            { description: 'Fotos de los daños', completed: approved > 0 },
+                        ],
+                    });
+                }
             } catch (e) { this.contarFallo('siniestros', e); }
         }
 

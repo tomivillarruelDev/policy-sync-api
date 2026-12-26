@@ -38,6 +38,33 @@ export class PolicyController {
     return this.policyService.getDropdownOptions();
   }
 
+  // Rutas literales antes que ':id': Nest resuelve por orden de declaración.
+  @Get('renewals')
+  findRenewals() {
+    return this.policyService.findRenewals();
+  }
+
+  @Get('installments')
+  findInstallments() {
+    return this.policyService.findInstallments();
+  }
+
+  @Post(':id/installments/:installmentId/payment')
+  registerPayment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('installmentId', ParseUUIDPipe) installmentId: string,
+  ) {
+    return this.policyService.setInstallmentPaid(id, installmentId, true);
+  }
+
+  @Delete(':id/installments/:installmentId/payment')
+  voidPayment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('installmentId', ParseUUIDPipe) installmentId: string,
+  ) {
+    return this.policyService.setInstallmentPaid(id, installmentId, false);
+  }
+
   @Get(':id')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.policyService.findOne(id);

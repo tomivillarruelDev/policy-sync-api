@@ -26,7 +26,10 @@ de personas y no anotar claves acá. Mejor con un usuario de sólo lectura.
 
 ## Submódulos de pólizas
 - **Pagos:** póliza, agente, asegurado, compañía, tipo, valor, asunto, período, vencimiento, fecha de pago, cartera, estado.
-- **Renovaciones:** filtro por año, mes, ramo, compañía, producto, agente, estado, cartera.
+- **Renovaciones:** filtro por año, mes, ramo, compañía, producto, agente, estado, cartera. Bandeja con un botón **Renovar** por fila (`/policies/policies/renewal/{id}`). **No visitarlo:** es un GET que podría renovar la póliza real.
+- **Estados de póliza:** activa, cancelada, vencida, en gracia, caduca, pendiente de activación, de información, de pago, de renovación, evaluación de riesgo.
+- **Tipo de negocio:** nuevo, renovación, transferencia interna, transferencia externa, orden de trabajo.
+- **Categoría:** individual, grupo de afinidad, corporativo madre, miembros corporativos, modular.
 - **Endosos:** descripción, tipo, asunto, tipo de pago, vigencia, período, valor.
 - **Cambios de agente:** agente anterior y nuevo, inicio y fin de comisión, años de comisión, aprobación, estado.
 - **Pendientes, por estado, vencimiento de tarjetas, Data Feed** (importación: archivo, altas, modificaciones).
@@ -36,7 +39,13 @@ de personas y no anotar claves acá. Mejor con un usuario de sólo lectura.
 - **Comisiones, historial de liquidaciones.**
 - **Override:** contrato entre agente facilitador y receptor, con agente de referencia, origen de prima y nivel.
 
+## Siniestros
+- Un siniestro tiene **varios trámites**: tipo, fecha de vigencia, de informe, prometida y de cierre, moneda, tipo de pago, y totales reclamado, deducible, aprobado y no aprobado.
+- **Facturas** con número y fecha de pago, y lista de requisitos completos o no.
+- Copia de la póliza: suma asegurada, dos deducibles, jefe y equipo de ventas.
+
 ## Contactos
+- **Grupos:** nombre, titular y cantidad de miembros.
 - **Contrato:** agente/agencia, país, compañía, estado, número, pagador, **agente padre**, cartera, vigencia, cancelación.
 - **Niveles de contrato:** nombre, compañía y productos.
 - **Estructura de ventas:** sale del agente padre del contrato, no de una tabla propia.
@@ -53,6 +62,8 @@ de personas y no anotar claves acá. Mejor con un usuario de sólo lectura.
 - **Opciones:** usuarios, roles, permisos, jerarquía, agencia principal, actividad de usuarios, catálogos.
 
 ## Sin confirmar
+- Qué hereda exactamente una póliza al renovarse. En nuestro sistema: todo menos los endosos, con las cuotas sin cobrar.
+- Alta de prospecto: el formulario no cargó.
 - Si la comisión se devenga al emitir la póliza o al cobrar cada pago.
 
 ---
@@ -77,10 +88,12 @@ Leer esto para saber por dónde seguir. Marcar cada ítem recién cuando tenga t
 - [x] Opción en Configuración: devengar al cobrar (por defecto) o al emitir.
 
 ## Fase 2: ciclo de la póliza
-- [ ] Botón "Renovar": copia la póliza, enlaza la anterior y la marca renovada.
+- [x] Botón "Renovar": copia la póliza, enlaza la anterior y la marca renovada.
 - [ ] Empresas como asegurado.
 - [ ] Prospecto → cliente (persona o empresa).
-- [ ] Pantallas propias de Pagos, Renovaciones, Pendientes y Por estado.
+- [x] Pantallas propias de Pagos (cobrar y anular), Renovaciones y Pendientes.
+- [ ] Pantalla Por estado, y estados que faltan (en gracia, caduca, pendiente de pago).
+- [ ] Siniestros con varios trámites, deducibles y facturas.
 - [ ] Motivo y fecha de cancelación. Suspensión de comisión por fechas.
 
 ## Fase 3: estructura de ventas

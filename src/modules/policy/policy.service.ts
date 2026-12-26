@@ -1,11 +1,12 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, In, ObjectLiteral, QueryRunner, Repository } from 'typeorm';
+import { Between, DataSource, EntityManager, In, Not, ObjectLiteral, QueryRunner, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { BaseService } from '../../common/base/base.service';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
 import { PaginatedResult } from '../../common/interfaces/paginated-result.interface';
 import { Policy } from './entities/policy.entity';
+import { PolicyStatus } from './catalogs/policy-status/policy-status.entity';
 import { PolicyInstallment } from './entities/policy-installment.entity';
 import { PolicyInsuredVehicle } from './entities/policy-insured-vehicle.entity';
 import { PolicyInsuredProperty } from './entities/policy-insured-property.entity';
@@ -67,6 +68,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       });
       this.assignRelationIds(policy, createDto);
       const saved = await policyRepo.save(policy);
+
+      if (previousPolicyId) await this.markAsRenewed(qr.manager, previousPolicyId, saved);
 
       // Guardar entidades hijas
       const r = this.getChildRepos(qr);
@@ -262,11 +265,140 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   }
 
   async remove(id: string): Promise<void> {
-    const policy = await this.policyRepository.findOne({ where: { id } });
+    const policy = await this.policyRepository.findOne({
+      where: { id },
+      relations: ['previousPolicy'],
+      loadEagerRelations: false,
+    });
     if (!policy) {
       throw new NotFoundException(`Policy with id ${id} not found`);
     }
-    await this.policyRepository.softDelete(id);
+
+    await this.dataSource.transaction(async manager => {
+      await manager.softDelete(Policy, id);
+      // Sin la renovación, la anterior deja de estar renovada.
+      const previous = policy.previousPolicy;
+      if (previous) {
+        const isOver = new Date(previous.validityEnd).getTime() < Date.now();
+        await this.changeStatus(manager, previous.id, 'RENEWED', isOver ? 'EXPIRED' : 'ACTIVE');
+      }
+    });
+  }
+
+  // ── Renovaciones ──
+
+  /** Vigentes o vencidas hace poco que todavía no tienen una póliza que las renueve. */
+  async findRenewals(): Promise<PolicyDto[]> {
+    const day = 86_400_000;
+    const policies = await this.policyRepository.find({
+      ...POLICY_FIND_OPTIONS,
+      where: {
+        policyStatus: { slug: In(['ACTIVE', 'EXPIRED']) },
+        validityEnd: Between(new Date(Date.now() - 90 * day), new Date(Date.now() + 365 * day)),
+      },
+      order: { validityEnd: 'ASC' },
+    });
+    const successors = await this.policyRepository.find({
+      where: { previousPolicy: { id: In(policies.map(p => p.id)) } },
+      relations: ['previousPolicy'],
+      loadEagerRelations: false,
+    });
+    const renewed = new Set(successors.map(p => p.previousPolicy.id));
+
+    return this.toDtos(policies.filter(p => !renewed.has(p.id)));
+  }
+
+  private async markAsRenewed(manager: EntityManager, previousId: string, successor: Policy): Promise<void> {
+    // Bloqueada: dos altas a la vez no pueden renovar la misma póliza.
+    const previous = await manager.findOne(Policy, {
+      where: { id: previousId },
+      loadEagerRelations: false,
+      lock: { mode: 'pessimistic_write' },
+    });
+    if (!previous) throw new NotFoundException(`Policy with id ${previousId} not found`);
+
+    const alreadyRenewed = await manager.exists(Policy, {
+      where: { previousPolicy: { id: previousId }, id: Not(successor.id) },
+      loadEagerRelations: false,
+    });
+    if (alreadyRenewed) throw new BadRequestException('POLICY_ALREADY_RENEWED');
+
+    // Una renovación cotizada todavía no reemplaza a la anterior.
+    const status = await manager.findOneBy(PolicyStatus, { id: successor.policyStatus.id });
+    if (['QUOTED', 'CANCELLED'].includes(status?.slug ?? '')) return;
+    await this.changeStatus(manager, previousId, null, 'RENEWED');
+  }
+
+  private async changeStatus(manager: EntityManager, id: string, from: string | null, to: string): Promise<void> {
+    const statuses = await manager.findBy(PolicyStatus, { slug: In([from, to].filter(Boolean)) });
+    const idOf = (slug: string) => statuses.find(s => s.slug === slug)?.id;
+    const target = idOf(to);
+    if (!target) return;
+    await manager.update(
+      Policy,
+      { id, ...(from ? { policyStatus: { id: idOf(from) } } : {}) },
+      { policyStatus: { id: target } },
+    );
+  }
+
+  // ── Pagos ──
+
+  /** Todas las cuotas, con los datos de su póliza que muestra el listado de Pagos. */
+  async findInstallments() {
+    const rows = await this.dataSource.getRepository(PolicyInstallment)
+      .createQueryBuilder('installment')
+      .innerJoin('installment.policy', 'policy')
+      .innerJoin('policy.client', 'client')
+      .leftJoin('client.realPerson', 'client_person')
+      .leftJoin('client.legalPerson', 'client_org')
+      .leftJoin('policy.agent', 'agent')
+      .leftJoin('agent.realPerson', 'agent_person')
+      .leftJoin('policy.insurer', 'insurer')
+      .leftJoin('insurer.legalPerson', 'insurer_org')
+      .select('installment.id', 'id')
+      .addSelect('policy.id', 'policyId')
+      .addSelect('policy.policyNumber', 'policyNumber')
+      .addSelect("COALESCE(client_person.first_name || ' ' || client_person.last_name, client_org.organization_name)", 'clientName')
+      .addSelect("agent_person.first_name || ' ' || agent_person.last_name", 'agentName')
+      .addSelect('insurer_org.organizationName', 'insurerName')
+      .addSelect('installment.installmentNumber', 'installmentNumber')
+      .addSelect('installment.amount', 'amount')
+      .addSelect('policy.currency', 'currency')
+      .addSelect("to_char(installment.dueDate, 'YYYY-MM-DD')", 'dueDate')
+      .addSelect("to_char(installment.paymentDate, 'YYYY-MM-DD')", 'paymentDate')
+      // Pendiente y con la fecha pasada es vencida, aunque nadie la haya marcado.
+      .addSelect(`CASE WHEN installment.status = 'PENDING' AND installment.dueDate < CURRENT_DATE
+        THEN 'OVERDUE' ELSE installment.status END`, 'status')
+      // Primero lo que falta cobrar, de lo más viejo a lo más nuevo.
+      .orderBy(`CASE WHEN installment.status IN ('PAID', 'CANCELLED') THEN 1 ELSE 0 END`, 'ASC')
+      .addOrderBy('installment.dueDate', 'ASC')
+      .addOrderBy('installment.id', 'ASC')
+      .getRawMany();
+
+    return rows.map(row => ({ ...row, amount: Number(row.amount) }));
+  }
+
+  async setInstallmentPaid(policyId: string, installmentId: string, paid: boolean): Promise<void> {
+    await this.dataSource.transaction(async manager => {
+      await manager.findOne(Policy, {
+        where: { id: policyId },
+        loadEagerRelations: false,
+        lock: { mode: 'pessimistic_write' },
+      });
+      const installment = await manager.findOne(PolicyInstallment, {
+        where: { id: installmentId, policy: { id: policyId } },
+      });
+      if (!installment) throw new NotFoundException(`Installment with id ${installmentId} not found`);
+      if (installment.status === 'CANCELLED') throw new BadRequestException('INSTALLMENT_CANCELLED');
+      if ((installment.status === 'PAID') === paid) return;
+
+      const before = await this.billing.snapshot(manager, policyId);
+      await manager.update(PolicyInstallment, installmentId, {
+        status: paid ? 'PAID' : 'PENDING',
+        paymentDate: paid ? new Date() : (null as any),
+      });
+      await this.billing.sync(manager, policyId, before);
+    });
   }
 
   // Transformar entidad a DTO con IDs aplanados (Strict ID Pattern)

@@ -66,6 +66,7 @@ describe('Circuito del dinero (e2e)', () => {
     if (created.length) {
       await db.query('DELETE FROM cash_flows WHERE policy_id = ANY($1)', [created]);
       await db.query('DELETE FROM commissions WHERE policy_id = ANY($1)', [created]);
+      await db.query('UPDATE policies SET previous_policy_id = NULL WHERE id = ANY($1)', [created]);
       await db.query('DELETE FROM policies WHERE id = ANY($1)', [created]);
       await db.query(`DELETE FROM cash_flows WHERE reference_number LIKE 'QA-%'`);
       await db.query(`DELETE FROM commission_settlements WHERE settlement_number LIKE 'QA-%'`);
@@ -180,6 +181,55 @@ describe('Circuito del dinero (e2e)', () => {
     await call('delete', `/cash-flow/${id}`).expect(400);
     await call('patch', `/cash-flow/${id}`, { amount: 1 }).expect(400);
     await call('patch', `/cash-flow/${id}`, { amount: 605, referenceNumber: 'QA-1' }).expect(200);
+  });
+
+  it('la pantalla de Pagos cobra y anula una cuota', async () => {
+    const policy = await createPolicy();
+    const url = `/policies/${policy.id}/installments/${policy.installments[0].id}/payment`;
+    await call('post', url).expect(201);
+    await call('post', url).expect(201); // doble clic
+    expect(await movements(policy.id)).toHaveLength(1);
+    expect(await commissions(policy.id)).toHaveLength(1);
+    const row = (await call('get', '/policies/installments').expect(200)).body.find((i: any) => i.id === policy.installments[0].id);
+    expect(row).toMatchObject({ status: 'PAID', amount: 605, currency: 'ARS', policyNumber: policy.policyNumber });
+    expect(row.paymentDate).toBeTruthy();
+
+    await call('delete', url).expect(200);
+    expect(await movements(policy.id)).toHaveLength(0);
+    expect(await commissions(policy.id)).toHaveLength(0);
+    // Una cuota de otra póliza no se puede cobrar por esta.
+    const other = await createPolicy();
+    await call('post', `/policies/${other.id}/installments/${policy.installments[0].id}/payment`).expect(404);
+  });
+
+  describe('renovación', () => {
+    const slug = async (id: string) => (await call('get', `/policies/${id}`)).body.policyStatusSlug;
+    const soon = (days: number) => new Date(Date.now() + days * 86400000).toISOString().slice(0, 10);
+
+    it('marca la anterior como renovada, no permite repetirla y se revierte al borrarla', async () => {
+      const old = await createPolicy({ validityEnd: soon(20) });
+      const pending = async () => (await call('get', '/policies/renewals').expect(200)).body.some((p: any) => p.id === old.id);
+      expect(await pending()).toBe(true);
+
+      const renewal = await createPolicy({ previousPolicyId: old.id, businessType: 'RENEWAL' });
+      expect(await slug(old.id)).toBe('RENEWED');
+      expect(await pending()).toBe(false);
+      const { body } = await call('post', '/policies', {
+        ...base, currency: 'ARS', netPremium: 1, totalPremium: 1, previousPolicyId: old.id,
+      }).expect(400);
+      expect(body.message).toBe('POLICY_ALREADY_RENEWED');
+
+      await call('delete', `/policies/${renewal.id}`).expect(200);
+      expect(await slug(old.id)).toBe('ACTIVE');
+      expect(await pending()).toBe(true);
+    });
+
+    it('una renovación cotizada todavía no reemplaza a la anterior', async () => {
+      const [{ id: quoted }] = await db.query(`SELECT id FROM policy_status WHERE slug = 'QUOTED'`);
+      const old = await createPolicy({ validityEnd: soon(20) });
+      await createPolicy({ previousPolicyId: old.id, policyStatusId: quoted });
+      expect(await slug(old.id)).toBe('ACTIVE');
+    });
   });
 
   describe('al emitir', () => {

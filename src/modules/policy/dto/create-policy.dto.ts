@@ -25,6 +25,11 @@ export class CreatePolicyInstallmentDto {
 }
 
 export class CreatePolicyVehicleDto {
+  /** Id de la fila existente. Se conserva porque los siniestros la referencian. */
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsOptional()
   @IsUUID()
   usageTypeId?: string;
@@ -75,6 +80,11 @@ export class CreatePolicyVehicleDto {
 }
 
 export class CreatePolicyPropertyDto {
+  /** Id de la fila existente. Se conserva porque los siniestros la referencian. */
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsUUID()
   cityId: string;
 
@@ -143,6 +153,11 @@ export class CreatePolicyPropertyDto {
 }
 
 export class CreatePolicyDependentDto {
+  /** Id de la fila existente. Se conserva porque los siniestros la referencian. */
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsUUID()
   realPersonId: string;
 

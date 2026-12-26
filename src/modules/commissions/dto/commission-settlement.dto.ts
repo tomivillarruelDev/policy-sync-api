@@ -18,6 +18,12 @@ export class CommissionSettlementDto {
     agentId: string;
 
     @Expose()
+    insurerName: string | null;
+
+    @Expose()
+    agentName: string | null;
+
+    @Expose()
     totalAmount: number;
 
     @Expose()

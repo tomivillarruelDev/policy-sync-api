@@ -136,18 +136,23 @@ function updateCollection<T, D>(
   if (!newList) return existingList;
   if (!existingList) existingList = [];
 
-  const result: T[] = [];
+  // Primero se emparejan los que no cambiaron y después, en orden, los que sí:
+  // así cada fila se usa una sola vez y el dato principal conserva su lugar.
+  const available = [...existingList];
+  const take = (index: number) =>
+    index === -1 ? undefined : available.splice(index, 1)[0];
 
-  for (const incoming of newList) {
-    const existing = existingList.find((e) => matcher(e, incoming));
+  const matches = newList.map((incoming) =>
+    take(available.findIndex((e) => matcher(e, incoming))),
+  );
 
-    if (existing) {
-      updater(existing, incoming);
-      result.push(existing);
-    } else {
-      result.push(creator(incoming));
-    }
-  }
+  const result = newList.map((incoming, i) => {
+    const existing = matches[i] ?? available.shift();
+    if (!existing) return creator(incoming);
+
+    updater(existing, incoming);
+    return existing;
+  });
 
   return result;
 }

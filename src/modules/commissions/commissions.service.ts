@@ -1,6 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, Repository } from 'typeorm';
+import { DataSource, In, QueryRunner, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 
 import { BaseService } from 'src/common/base/base.service';
@@ -144,6 +144,30 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
 
     // Settlements
 
+    /**
+     * Trae las comisiones a liquidar, bloqueadas hasta el fin de la transacción
+     * para que dos liquidaciones simultáneas no paguen la misma dos veces.
+     */
+    private async lockPendingCommissions(
+        qr: QueryRunner,
+        ids: string[],
+        { insurerId, agentId }: CreateCommissionSettlementDto,
+    ): Promise<Commission[]> {
+        const commissions = await qr.manager.getRepository(Commission).find({
+            where: { id: In(ids) },
+            lock: { mode: 'pessimistic_write' },
+        });
+
+        const valid = commissions.length === new Set(ids).size && commissions.every(c =>
+            c.status === 'PENDING' &&
+            (!insurerId || c.insurerId === insurerId) &&
+            (!agentId || c.agentId === agentId),
+        );
+        if (!valid) throw new BadRequestException('COMMISSIONS_NOT_AVAILABLE');
+
+        return commissions;
+    }
+
     async createSettlement(createDto: CreateCommissionSettlementDto): Promise<CommissionSettlementDto> {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
@@ -154,12 +178,29 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
             const repo = qr.manager.getRepository(CommissionSettlement);
             const settlementNumber = createDto.settlementNumber || `SET-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
+            const { commissionIds, ...settlementData } = createDto;
+            const settlementDate = createDto.settlementDate ?? new Date();
+            const commissions = commissionIds
+                ? await this.lockPendingCommissions(qr, commissionIds, createDto)
+                : [];
+
+            const cents = commissions.reduce((sum, c) => sum + Math.round(Number(c.commissionAmount) * 100), 0);
             const entity = repo.create({
-                ...createDto,
+                ...settlementData,
                 settlementNumber,
+                settlementDate,
+                totalAmount: commissionIds ? cents / 100 : createDto.totalAmount ?? 0,
             });
 
             const saved = await repo.save(entity);
+
+            if (commissions.length) {
+                await qr.manager.getRepository(Commission).update(commissions.map(c => c.id), {
+                    settlementId: saved.id,
+                    status: 'SETTLED',
+                    paymentDate: settlementDate,
+                });
+            }
             await qr.commitTransaction();
             savedId = saved.id;
         } catch (error) {
@@ -235,6 +276,11 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
     }
 
     private toSettlementDto(entity: CommissionSettlement): CommissionSettlementDto {
-        return plainToInstance(CommissionSettlementDto, entity, { excludeExtraneousValues: true });
+        const person = entity.agent?.realPerson;
+        return plainToInstance(CommissionSettlementDto, {
+            ...entity,
+            insurerName: entity.insurer?.legalPerson?.organizationName ?? entity.insurer?.code ?? null,
+            agentName: person ? `${person.firstName} ${person.lastName}`.trim() : null,
+        }, { excludeExtraneousValues: true });
     }
 }

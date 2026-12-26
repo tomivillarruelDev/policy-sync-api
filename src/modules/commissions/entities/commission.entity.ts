@@ -44,13 +44,13 @@ export class Commission {
     @Column({ name: 'insurer_name', nullable: true })
     insurerName: string;
 
-    @Column({ name: 'premium_amount', type: 'numeric', precision: 10, scale: 2 })
+    @Column({ name: 'premium_amount', type: 'numeric', precision: 15, scale: 2 })
     premiumAmount: number;
 
     @Column({ name: 'percentage', type: 'numeric', precision: 5, scale: 2 })
     percentage: number;
 
-    @Column({ name: 'commission_amount', type: 'numeric', precision: 10, scale: 2 })
+    @Column({ name: 'commission_amount', type: 'numeric', precision: 15, scale: 2 })
     commissionAmount: number;
 
     @Column({ name: 'status', default: 'PENDING' })

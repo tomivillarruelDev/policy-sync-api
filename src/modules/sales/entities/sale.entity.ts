@@ -51,7 +51,7 @@ export class Sale {
     @Column({ name: 'branch_name', nullable: true })
     branchName: string;
 
-    @Column({ name: 'estimated_value', type: 'numeric', precision: 10, scale: 2, default: 0 })
+    @Column({ name: 'estimated_value', type: 'numeric', precision: 15, scale: 2, default: 0 })
     estimatedValue: number;
 
     @Column({ name: 'stage', default: 'PROSPECT' })

@@ -20,7 +20,7 @@ export class CashFlow {
     @Column({ name: 'concept' })
     concept: string;
 
-    @Column({ name: 'amount', type: 'numeric', precision: 10, scale: 2 })
+    @Column({ name: 'amount', type: 'numeric', precision: 15, scale: 2 })
     amount: number;
 
     @Column({ name: 'category' }) // COBRANZAS, PAGOS, CAJA CHICA, LIQUIDACION

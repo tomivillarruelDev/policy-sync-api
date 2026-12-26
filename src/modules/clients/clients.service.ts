@@ -11,6 +11,7 @@ import { PaginatedResult } from '../../common/interfaces/paginated-result.interf
 
 // Module Imports
 import { Client } from './entities/client.entity';
+import { mapAddressToResponseDto } from '../person/common/mappers/address.mapper';
 import { ClientDto } from './dto/client.dto';
 import { CreateClientDto } from './dto/create-client.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
@@ -237,7 +238,7 @@ export class ClientsService extends BaseService<Client, ClientDto> {
             emails: entity.realPerson?.person?.emails,
             phoneNumbers: entity.realPerson?.person?.phoneNumbers,
             identifications: entity.realPerson?.person?.identifications,
-            addresses: entity.realPerson?.person?.addresses,
+            addresses: entity.realPerson?.person?.addresses?.map(mapAddressToResponseDto),
         }, { excludeExtraneousValues: true });
     }
 }

@@ -85,10 +85,10 @@ export class Claim {
     @Column({ name: 'claim_date', type: 'timestamp' })
     claimDate: Date;
 
-    @Column({ name: 'amount_claimed', type: 'numeric', precision: 10, scale: 2 })
+    @Column({ name: 'amount_claimed', type: 'numeric', precision: 15, scale: 2 })
     amountClaimed: number;
 
-    @Column({ name: 'amount_approved', type: 'numeric', precision: 10, scale: 2, default: 0 })
+    @Column({ name: 'amount_approved', type: 'numeric', precision: 15, scale: 2, default: 0 })
     amountApproved: number;
 
     // Codigo neutro; el texto visible sale de i18n (En Proceso / Completado /

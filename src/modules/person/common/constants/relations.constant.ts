@@ -62,60 +62,45 @@ export const CLIENT_RELATIONS = [
     'legalPerson',
 ];
 
-export const POLICY_RELATIONS = [
-    // --- Main catalogs ---
-    'policyStatus',
-    'policyCategory',
+/**
+ * Relaciones "a uno" que lee `PolicyService.toDto`. De los actores alcanza el
+ * nombre, así que no se cargan sus contactos (de ahí `loadEagerRelations`).
+ */
+export const POLICY_FIND_OPTIONS = {
+    relations: [
+        'policyStatus',
+        'policyCategory',
+        'client',
+        'client.realPerson',
+        'client.legalPerson',
+        'agent',
+        'agent.realPerson',
+        'insurer',
+        'insurer.legalPerson',
+        'group',
+        'referrer',
+        'plan',
+        'plan.product',
+        'plan.product.branch',
+        'previousPolicy',
+    ],
+    loadEagerRelations: false,
+};
 
-    // --- Actors ---
-    'client',
-    ...CLIENT_RELATIONS.map((rel) => `client.${rel}`),
-
-    'agent',
-    ...AGENT_RELATIONS.map((rel) => `agent.${rel}`),
-
-    'insurer',
-    'insurer.legalPerson',
-
-    'plan',
-    'plan.product',
-    'plan.product.branch',
-
-    // --- Previous Policy ---
-    'previousPolicy',
-
-    // --- Child entities ---
-    'insuredVehicles',
-    'insuredVehicles.usageType',
-    'insuredVehicles.vehicleType',
-    'insuredVehicles.country',
-
-    'insuredProperties',
-    'insuredProperties.city',
-    'insuredProperties.city.state',
-    'insuredProperties.city.state.country',
-    'insuredProperties.propertyType',
-    'insuredProperties.roofMaterial',
-
-    'dependents',
-    'dependents.realPerson',
-    'dependents.realPerson.person',
-    'dependents.relationType',
-
-    'beneficiaries',
-    'beneficiaries.realPerson',
-    'beneficiaries.realPerson.person',
-    'beneficiaries.relationType',
-
-    // El rider no se joinea: alcanza con la columna rider_id, que el mapper
-    // lee directo. Un join mas aca empuja la consulta sobre el limite de
-    // 1664 columnas de Postgres.
-    'additionalCoverages',
-
-    'installments',
-    'endorsements',
-    'group',
-    'referrer',
-    'referrer.realPerson',
-    'referrer.realPerson.person',
-];
+/**
+ * Listas de la póliza, con las relaciones de cada una.
+ *
+ * Se consultan por separado: en un solo JOIN se multiplican entre sí (cuotas x
+ * coberturas x mails x teléfonos...) y unas pocas pólizas con contactos
+ * repetidos alcanzaban para colgar el servidor.
+ */
+export const POLICY_CHILD_RELATIONS = {
+    insuredVehicles: ['usageType', 'vehicleType', 'country'],
+    insuredProperties: ['city', 'city.state', 'city.state.country', 'propertyType', 'roofMaterial'],
+    dependents: ['realPerson', 'relationType'],
+    beneficiaries: ['realPerson', 'relationType'],
+    // El rider no se carga: alcanza con la columna rider_id.
+    additionalCoverages: [],
+    installments: [],
+    endorsements: [],
+};

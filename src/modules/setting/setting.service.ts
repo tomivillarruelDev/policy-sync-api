@@ -42,6 +42,11 @@ export class SettingService extends BaseService<SystemSetting, SettingDto> {
         }
     }
 
+    async saveAll(settings: CreateSettingDto[]): Promise<SettingDto[]> {
+        await this.settingsRepository.upsert(settings, ['key']);
+        return this.findAll();
+    }
+
     async findAll(): Promise<SettingDto[]> {
         const entities = await super.findAll();
         return entities.map(item => this.toDto(item as unknown as SystemSetting));

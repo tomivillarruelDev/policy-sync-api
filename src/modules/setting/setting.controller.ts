@@ -1,6 +1,7 @@
 import { Controller, Get, Post, Body, Patch, Param, Delete, Query } from '@nestjs/common';
 import { SettingService } from './setting.service';
 import { CreateSettingDto } from './dto/create-setting.dto';
+import { SaveSettingsDto } from './dto/save-settings.dto';
 import { UpdateSettingDto } from './dto/update-setting.dto';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 
@@ -24,6 +25,11 @@ export class SettingController {
     @Get(':id')
     findOne(@Param('id') id: string) {
         return this.service.findOne(id);
+    }
+
+    @Patch()
+    saveAll(@Body() { settings }: SaveSettingsDto) {
+        return this.service.saveAll(settings);
     }
 
     @Patch(':id')

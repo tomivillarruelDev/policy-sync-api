@@ -266,6 +266,8 @@ export class SuperSeeder {
         const relationTypes = await this.relationTypeRepo.find();
         const propertyTypes = await this.propertyTypeRepo.find();
         const roofMaterials = await this.roofMaterialRepo.find();
+        const vehicleUsages = await this.dataSource.getRepository('VehicleUsage').find();
+        const vehicleTypes = await this.dataSource.getRepository('VehicleType').find();
         const policyStatuses = await this.dataSource.getRepository('PolicyStatus').find();
         const policyCategories = await this.dataSource.getRepository('PolicyCategory').find();
 
@@ -280,10 +282,14 @@ export class SuperSeeder {
 
         // Ubicación
         this.logger.log('🌍 Buscando Ciudades...');
-        const cities = await this.cityRepo.find({
+        const findCities = (where = {}) => this.cityRepo.find({
+            where,
             relations: ['state', 'state.country'],
             take: 20,
         });
+        // Calles, teléfonos y documentos son argentinos: las ciudades también.
+        let cities = await findCities({ state: { country: { code: 'AR' } } });
+        if (!cities.length) cities = await findCities();
 
         if (!cities || cities.length === 0) {
             throw new Error('No se encontraron ciudades. Ejecuta "npm run seed:location" primero.');
@@ -329,9 +335,7 @@ export class SuperSeeder {
                         riskType: branchDef.riskType as any,
                     });
                     branches.push({ ...branch, insurerId: insurer.id, productsDef: branchDef.products });
-                } catch (e) {
-                    // Ignorar duplicados
-                }
+                } catch (e) { this.contarFallo('ramos', e); }
             }
         }
 
@@ -434,8 +438,10 @@ export class SuperSeeder {
         // 5. AGENTES REALES
         this.logger.log(`🧑‍💼 [5/7] Generando ${NUM_AGENTS} Agentes de Seguros...`);
         const agents: any[] = [];
-        /** agentId -> contractId, para enlazar cada comisión con su contrato. */
-        const contractsByAgent = new Map<string, string>();
+        /** `agentId:insurerId` -> contractId, para enlazar cada comisión con su contrato. */
+        const contractIds = new Map<string, string>();
+        /** insurerId -> agentes con contrato: sólo ellos pueden vender sus pólizas. */
+        const agentsByInsurer = new Map<string, any[]>();
         for (let m = 0; m < NUM_AGENTS; m++) {
             const firstName = faker.helpers.arrayElement(SPANISH_FIRST_NAMES);
             const lastName = faker.helpers.arrayElement(SPANISH_LAST_NAMES);
@@ -456,11 +462,14 @@ export class SuperSeeder {
             } as any);
             agents.push(agent);
 
-            if (insurers.length > 0) {
-                const insurer = faker.helpers.arrayElement(insurers);
+            // Tres aseguradoras por agente, rotando para que ninguna quede sin agentes.
+            const agentInsurers = [0, 1, 2]
+                .map(k => insurers[(m + k) % insurers.length])
+                .filter((ins, idx, all) => ins && all.indexOf(ins) === idx);
+            for (const [k, insurer] of agentInsurers.entries()) {
                 try {
                     const contract = await this.contractService.create({
-                        contractNumber: `CTR-${agentCode}`,
+                        contractNumber: `CTR-${agentCode}-${k + 1}`,
                         agentId: agent.id,
                         agencyId: selectedAgency?.id,
                         insurerId: insurer.id,
@@ -472,7 +481,8 @@ export class SuperSeeder {
                     } as any);
                     // El contrato define el % de comisión del agente, así que se
                     // guarda para enlazarlo desde cada comisión (ver mapa §3.5).
-                    contractsByAgent.set(agent.id, (contract as any)?.id);
+                    contractIds.set(`${agent.id}:${insurer.id}`, (contract as any)?.id);
+                    agentsByInsurer.set(insurer.id, [...(agentsByInsurer.get(insurer.id) ?? []), agent]);
                 } catch (e) { this.contarFallo('contratos de agente', e); }
             }
         }
@@ -509,17 +519,29 @@ export class SuperSeeder {
         let createdPolicies = 0;
         const createdPolicyEntities: any[] = [];
         const now = new Date();
+        /** Pólizas RENEWED que todavía no tienen una sucesora que las enlace. */
+        const pendingSuccessor: any[] = [];
 
         for (let p = 0; p < NUM_POLICIES; p++) {
-            const client = faker.helpers.arrayElement(clients);
-            const agent = faker.helpers.arrayElement(agents);
-            const planObj = faker.helpers.arrayElement(plans);
+            // Una renovación hereda cliente, agente y plan, y arranca cuando
+            // termina la anterior.
+            const previous = pendingSuccessor.length && Math.random() < 0.5
+                ? pendingSuccessor.shift()
+                : undefined;
+            const client = previous?.client ?? faker.helpers.arrayElement(clients);
+            const planObj = previous?.planObj ?? faker.helpers.arrayElement(plans);
             const branch = planObj.product.branch;
+            const agent = previous?.agent
+                ?? faker.helpers.arrayElement(agentsByInsurer.get(branch.insurerId) ?? agents);
             const riskType = branch.riskType?.toString().toLowerCase() || 'other';
 
             const daysOffset = faker.number.int({ min: -900, max: 30 });
-            const issuedDate = new Date(now.getTime() + daysOffset * 86400000);
-            const validityStart = new Date(issuedDate.getTime() + faker.number.int({ min: 0, max: 5 }) * 86400000);
+            const validityStart = previous
+                ? new Date(previous.validityEnd)
+                : new Date(now.getTime() + (daysOffset + faker.number.int({ min: 0, max: 5 })) * 86400000);
+            const issuedDate = previous
+                ? new Date(validityStart.getTime() - 5 * 86400000)
+                : new Date(now.getTime() + daysOffset * 86400000);
 
             const durationMonths = faker.helpers.arrayElement([6, 12]);
             const validityEnd = new Date(validityStart);
@@ -528,7 +550,7 @@ export class SuperSeeder {
             const renewalDate = new Date(validityEnd);
 
             let selectedStatus: any;
-            let businessType = BusinessType.NEW_BUSINESS;
+            const businessType = previous ? BusinessType.RENEWAL : BusinessType.NEW_BUSINESS;
 
             if (validityEnd.getTime() < now.getTime()) {
                 const statusRoll = Math.random();
@@ -536,7 +558,6 @@ export class SuperSeeder {
                     selectedStatus = expiredStatus;
                 } else {
                     selectedStatus = renewedStatus;
-                    businessType = BusinessType.RENEWAL;
                 }
             } else if (validityStart.getTime() <= now.getTime() && now.getTime() <= validityEnd.getTime()) {
                 const statusRoll = Math.random();
@@ -546,9 +567,6 @@ export class SuperSeeder {
                     selectedStatus = cancelledStatus;
                 } else {
                     selectedStatus = pendingStatus;
-                }
-                if (Math.random() < 0.3) {
-                    businessType = BusinessType.RENEWAL;
                 }
             } else {
                 const statusRoll = Math.random();
@@ -634,6 +652,8 @@ export class SuperSeeder {
                 calculatedSumInsured = insuredVal;
 
                 vehicles = [{
+                    usageTypeId: faker.helpers.arrayElement(vehicleUsages)?.id,
+                    vehicleTypeId: faker.helpers.arrayElement(vehicleTypes)?.id,
                     brand: vehBrandObj.brand,
                     model: vehModel,
                     vehicleVersion: 'Full Spec',
@@ -696,6 +716,7 @@ export class SuperSeeder {
                 const createdPolicy = await this.policyService.create({
                     policyNumber: `POL-${issuedDate.getFullYear()}-${faker.string.alphanumeric(8).toUpperCase()}`,
                     businessType: businessType,
+                    previousPolicyId: previous?.id,
                     policyStatusId: selectedStatus.id,
                     policyCategoryId: selectedCategory.id,
                     clientId: client.id,
@@ -743,7 +764,7 @@ export class SuperSeeder {
                         const endorsementRepo = this.dataSource.getRepository('PolicyEndorsement');
                         await endorsementRepo.save({
                             endorsementNumber: `END-${faker.string.numeric(6)}`,
-                            policyId: createdPolicy.id,
+                            policy: { id: createdPolicy.id },
                             endorsementType: faker.helpers.arrayElement(['MODIFICATION', 'INCLUSION', 'EXCLUSION', 'RENEWAL']),
                             description: 'Endoso de actualización de condiciones generales y ajuste de prima.',
                             effectiveDate: new Date(),
@@ -752,14 +773,20 @@ export class SuperSeeder {
                     } catch (e) { this.contarFallo('polizas (hijos)', e); }
                 }
                 createdPolicies++;
+                if (selectedStatus === renewedStatus && renewedStatus !== expiredStatus) {
+                    pendingSuccessor.push({ id: createdPolicy.id, client, agent, planObj, validityEnd });
+                }
                 createdPolicyEntities.push({ policy: createdPolicy, client, agent, insurerId, branch, totalPremium, commissionPercentage, issuedDate, installments });
 
                 if (createdPolicies % 100 === 0 || createdPolicies === NUM_POLICIES) {
                     this.logger.log(`  📊 Progreso: [${createdPolicies}/${NUM_POLICIES}] pólizas generadas exitosamente...`);
                 }
-            } catch (err) {
-                this.logger.error(`Error creando póliza ${p}: `, err.message);
-            }
+            } catch (err) { this.contarFallo('polizas', err); }
+        }
+
+        // Sin sucesora no están renovadas: vencieron.
+        for (const { id } of pendingSuccessor) {
+            await this.dataSource.getRepository('Policy').update(id, { policyStatus: { id: expiredStatus.id } });
         }
 
         this.logger.log(`>> TOTAL PROCESADO: Se crearon ${createdPolicies} pólizas ultra-realistas.`);
@@ -770,14 +797,17 @@ export class SuperSeeder {
         // 8.1 Comisiones
         for (const item of createdPolicyEntities) {
             try {
-                const estadoComision = faker.helpers.arrayElement(['PENDING', 'PAID', 'PAID', 'CANCELLED']);
+                // Una póliza con emisión futura todavía no puede tener la comisión paga.
+                const estadoComision = item.issuedDate.getTime() > Date.now()
+                    ? 'PENDING'
+                    : faker.helpers.arrayElement(['PENDING', 'PAID', 'PAID', 'CANCELLED']);
                 await this.commissionsService.create({
                     policyId: item.policy.id,
                     agentId: item.agent.id,
                     insurerId: item.insurerId,
                     // Regla de cálculo: la comisión sale de la prima cruzada con
                     // el contrato del agente (mapa §3.5).
-                    contractId: contractsByAgent.get(item.agent.id),
+                    contractId: contractIds.get(`${item.agent.id}:${item.insurerId}`),
                     premiumAmount: item.totalPremium,
                     percentage: item.commissionPercentage,
                     status: estadoComision,
@@ -797,44 +827,50 @@ export class SuperSeeder {
             const settlementRepo = this.dataSource.getRepository('CommissionSettlement');
             const commRepo = this.dataSource.getRepository('Commission');
             const allComms = await commRepo.find();
-            if (allComms.length > 0) {
-                for (let s = 0; s < 8; s++) {
-                    const insurer = faker.helpers.arrayElement(insurers);
-                    const agent = faker.helpers.arrayElement(agents);
-                    const subset = allComms.slice(s * 10, (s + 1) * 10);
-                    if (subset.length > 0) {
-                        const totalAmount = subset.reduce((acc, c: any) => acc + Number(c.commissionAmount || 0), 0);
-                        const settlement = await settlementRepo.save({
-                            settlementNumber: `LIQ-2026-${100 + s}`,
-                            settlementDate: new Date(),
-                            insurerId: insurer.id,
-                            agentId: agent.id,
-                            totalAmount,
-                            status: faker.helpers.arrayElement(['DRAFT', 'APPROVED', 'PAID']),
-                            notes: `Liquidación mensual de comisiones correspondiente a pólizas emitidas.`,
-                        });
-                        for (const c of subset) {
-                            // Al liquidarse queda pagada, así que lleva la fecha
-                            // de la liquidación como fecha de pago.
-                            await commRepo.update(c.id, {
-                                settlementId: settlement.id,
-                                status: 'SETTLED',
-                                paymentDate: settlement.settlementDate,
-                            });
-                        }
-                    }
+            // Una liquidación es de un agente con una aseguradora: se agrupan sus
+            // comisiones y se liquidan los ocho grupos más grandes.
+            const groups = new Map<string, any[]>();
+            for (const c of allComms.filter((c: any) => c.status !== 'CANCELLED')) {
+                const key = `${c.agentId}:${c.insurerId}`;
+                groups.set(key, [...(groups.get(key) ?? []), c]);
+            }
+            const toSettle = [...groups.values()].sort((x, y) => y.length - x.length).slice(0, 8);
+            for (const [s, group] of toSettle.entries()) {
+                const subset = group.slice(0, 10);
+                const totalAmount = subset.reduce((acc, c: any) => acc + Number(c.commissionAmount || 0), 0);
+                const settlement = await settlementRepo.save({
+                    settlementNumber: `LIQ-2026-${100 + s}`,
+                    settlementDate: new Date(),
+                    insurerId: subset[0].insurerId,
+                    agentId: subset[0].agentId,
+                    totalAmount,
+                    status: faker.helpers.arrayElement(['DRAFT', 'APPROVED', 'PAID']),
+                    notes: `Liquidación mensual de comisiones correspondiente a pólizas emitidas.`,
+                });
+                for (const c of subset) {
+                    // Al liquidarse queda pagada, así que lleva la fecha
+                    // de la liquidación como fecha de pago.
+                    await commRepo.update(c.id, {
+                        settlementId: settlement.id,
+                        status: 'SETTLED',
+                        paymentDate: settlement.settlementDate,
+                    });
                 }
             }
-        } catch (e) {
-            this.logger.error('Error creando liquidaciones de comisiones: ', e.message);
-        }
+        } catch (e) { this.contarFallo('liquidaciones', e); }
 
         // 8.2 Siniestros (en ~15% de las pólizas)
-        const claimSample = faker.helpers.arrayElements(createdPolicyEntities, Math.floor(createdPolicyEntities.length * 0.15));
+        const claimSample = faker.helpers.arrayElements(
+            // Sólo pólizas emitidas hace más de 10 días: el siniestro tiene que haber ocurrido.
+            createdPolicyEntities.filter(i => i.issuedDate.getTime() < Date.now() - 10 * 86400000),
+            Math.floor(createdPolicyEntities.length * 0.15),
+        );
         for (const item of claimSample) {
             try {
-                const incDate = new Date(item.issuedDate);
-                incDate.setDate(incDate.getDate() + faker.number.int({ min: 10, max: 120 }));
+                const incDate = faker.date.between({
+                    from: new Date(item.issuedDate.getTime() + 5 * 86400000),
+                    to: new Date(Math.min(item.issuedDate.getTime() + 120 * 86400000, Date.now() - 2 * 86400000)),
+                });
                 const amountClaimed = faker.number.int({ min: 500, max: 15000 });
                 const approved = faker.helpers.arrayElement([0, Math.round(amountClaimed * 0.8), amountClaimed]);
 

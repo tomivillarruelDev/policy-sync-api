@@ -53,7 +53,7 @@ export class Quotation {
     @Column({ name: 'product_name', nullable: true })
     productName: string;
 
-    @Column({ name: 'estimated_premium', type: 'numeric', precision: 10, scale: 2 })
+    @Column({ name: 'estimated_premium', type: 'numeric', precision: 15, scale: 2 })
     estimatedPremium: number;
 
     @Column({ name: 'valid_until', type: 'timestamp' })

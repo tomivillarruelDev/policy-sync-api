@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { DataSource, ObjectLiteral, QueryRunner, Repository } from 'typeorm';
+import { DataSource, In, ObjectLiteral, QueryRunner, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
 import { BaseService } from '../../common/base/base.service';
 import { PaginationDto } from '../../common/dtos/pagination.dto';
@@ -16,7 +16,7 @@ import { PolicyEndorsement } from './entities/policy-endorsement.entity';
 import { CreatePolicyDto } from './dto/create-policy.dto';
 import { UpdatePolicyDto } from './dto/update-policy.dto';
 import { PolicyDto } from './dto/policy.dto';
-import { POLICY_RELATIONS } from '../person/common/constants/relations.constant';
+import { POLICY_CHILD_RELATIONS, POLICY_FIND_OPTIONS } from '../person/common/constants/relations.constant';
 import { handleDBErrors } from 'src/common/utils/typeorm-errors.util';
 import { generateAutoCode } from 'src/common/utils/code-generator.util';
 
@@ -88,25 +88,20 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
 
 
   async findAll(): Promise<PolicyDto[]> {
-    const entities = await super.findAll({
-      relations: POLICY_RELATIONS,
-    });
-    return entities.map(item => this.toDto(item as unknown as Policy));
+    return this.toDtos(await this.policyRepository.find(POLICY_FIND_OPTIONS));
   }
 
   async findAllPaginated(paginationDto: PaginationDto): Promise<PaginatedResult<PolicyDto>> {
-    const result = await super.findAllPaginated(paginationDto, {
-      relations: POLICY_RELATIONS,
-    });
+    const result = await super.findAllPaginated(paginationDto, POLICY_FIND_OPTIONS);
     return {
       ...result,
-      data: result.data.map(item => this.toDto(item as unknown as Policy)),
+      data: await this.toDtos(result.data as unknown as Policy[]),
     };
   }
 
   async findLatest(limit: number = 10): Promise<PolicyDto[]> {
     const entities = await this.policyRepository.find({
-      relations: POLICY_RELATIONS,
+      ...POLICY_FIND_OPTIONS,
       order: {
         audit: {
           createdAt: 'DESC',
@@ -114,15 +109,49 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       },
       take: limit,
     });
-    return entities.map(item => this.toDto(item));
+    return this.toDtos(entities);
   }
 
-
   async findOne(id: string): Promise<PolicyDto> {
-    const entity = await super.findOne(id, {
-      relations: POLICY_RELATIONS,
-    });
-    return this.toDto(entity as unknown as Policy);
+    const entity = await super.findOne(id, POLICY_FIND_OPTIONS);
+    const [dto] = await this.toDtos([entity as unknown as Policy]);
+    return dto;
+  }
+
+  private async toDtos(policies: Policy[]): Promise<PolicyDto[]> {
+    await this.loadChildren(policies);
+    return policies.map(policy => this.toDto(policy));
+  }
+
+  /** Carga las listas de cada póliza, una consulta por lista. */
+  private async loadChildren(policies: Policy[]): Promise<void> {
+    // Postgres admite hasta 65535 parámetros por consulta.
+    const batchSize = 5000;
+    const { relations, connection } = this.policyRepository.metadata;
+
+    for (let start = 0; start < policies.length; start += batchSize) {
+      const batch = new Map(policies.slice(start, start + batchSize).map(policy => [policy.id, policy]));
+
+      await Promise.all(
+        Object.entries(POLICY_CHILD_RELATIONS).map(async ([list, childRelations]) => {
+          const relation = relations.find(r => r.propertyName === list)!;
+          const children: any[] = await connection.getRepository(relation.type).find({
+            where: { policy: { id: In([...batch.keys()]) } },
+            relations: ['policy', ...childRelations],
+            loadEagerRelations: false,
+            // El formulario edita el primer vehículo o inmueble: el orden no puede variar.
+            order: { audit: { createdAt: 'ASC' }, id: 'ASC' },
+          });
+
+          for (const policy of batch.values()) policy[list] = [];
+          for (const { policy, ...child } of children) batch.get(policy.id)![list].push(child);
+        }),
+      );
+    }
+
+    for (const policy of policies) {
+      policy.installments.sort((a, b) => a.installmentNumber - b.installmentNumber);
+    }
   }
 
   async update(id: string, updateDto: UpdatePolicyDto): Promise<PolicyDto> {
@@ -134,7 +163,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       const policyRepo = qr.manager.getRepository(Policy);
       const policy = await policyRepo.findOne({
         where: { id },
-        relations: POLICY_RELATIONS,
+        // Las relaciones que cambian las asigna `assignRelationIds`.
+        loadEagerRelations: false,
       });
 
       if (!policy) {
@@ -349,6 +379,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       dueDate: i.dueDate,
       amount: i.amount,
       status: i.status,
+      paymentDate: i.paymentDate,
     })) as any;
 
     dto.endorsements = (entity.endorsements || []).map(e => ({
@@ -434,12 +465,15 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
     items: any[],
     mapFn: (item: any) => any,
   ): Promise<void> {
-    for (const item of items) {
+    for (const { id: _ignoredId, ...item } of items) {
       await repo.save(repo.create(mapFn(item)));
     }
   }
 
-  /** Reemplaza entidades hijas: delete existentes + insert nuevas (usado en update) */
+  /**
+   * Reemplaza entidades hijas (usado en update): actualiza las que vienen con
+   * el id de una fila de esta póliza, inserta las nuevas y borra el resto.
+   */
   private async replaceChildren<T extends ObjectLiteral>(
     repo: Repository<T>,
     policyId: string,
@@ -447,9 +481,16 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
     mapFn: (item: any) => any,
   ): Promise<void> {
     if (items === undefined) return;
-    await (repo as any).delete({ policy: { id: policyId } });
-    if (items.length > 0) {
-      await this.saveChildren(repo, items, mapFn);
+    const rows = await repo.find({ where: { policy: { id: policyId } } as any });
+    const ownIds = new Set(rows.map((row: any) => row.id));
+    const keptIds = new Set(items.map(item => item.id).filter(id => ownIds.has(id)));
+
+    const removedIds = [...ownIds].filter(id => !keptIds.has(id));
+    if (removedIds.length) await repo.delete(removedIds);
+
+    for (const { id, ...item } of items) {
+      const child = mapFn(item);
+      await repo.save(repo.create(keptIds.has(id) ? { ...child, id } : child));
     }
   }
 

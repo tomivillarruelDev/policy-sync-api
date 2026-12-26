@@ -23,13 +23,13 @@ export class Incentive {
     @Column({ name: 'agent_name', nullable: true })
     agentName: string;
 
-    @Column({ name: 'target_amount', type: 'numeric', precision: 10, scale: 2 })
+    @Column({ name: 'target_amount', type: 'numeric', precision: 15, scale: 2 })
     targetAmount: number;
 
-    @Column({ name: 'current_amount', type: 'numeric', precision: 10, scale: 2, default: 0 })
+    @Column({ name: 'current_amount', type: 'numeric', precision: 15, scale: 2, default: 0 })
     currentAmount: number;
 
-    @Column({ name: 'reward_amount', type: 'numeric', precision: 10, scale: 2 })
+    @Column({ name: 'reward_amount', type: 'numeric', precision: 15, scale: 2 })
     rewardAmount: number;
 
     @Column({ name: 'start_date', type: 'timestamp' })

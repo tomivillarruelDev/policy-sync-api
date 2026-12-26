@@ -1,0 +1,213 @@
+import { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import * as request from 'supertest';
+import { DataSource } from 'typeorm';
+import { AppModule } from '../src/app.module';
+import { configureApp } from '../src/app.setup';
+
+/** cuota pagada -> caja + comisión -> liquidación -> caja */
+describe('Circuito del dinero (e2e)', () => {
+  let app: INestApplication;
+  let db: DataSource;
+  let token: string;
+  let base: any;
+  const created: string[] = [];
+
+  const call = (method: 'get' | 'post' | 'patch' | 'delete', url: string, body?: object) => {
+    const req = request(app.getHttpServer())[method](`/api${url}`).set('Authorization', `Bearer ${token}`);
+    return body ? req.send(body) : req;
+  };
+  const movements = (policyId: string) =>
+    db.query('SELECT * FROM cash_flows WHERE policy_id = $1 AND deleted_at IS NULL ORDER BY movement_date', [policyId]);
+  const commissions = (policyId: string) =>
+    db.query('SELECT * FROM commissions WHERE policy_id = $1 AND deleted_at IS NULL ORDER BY due_date', [policyId]);
+  const installment = (n: number, status = 'PENDING', extra = {}) =>
+    ({ installmentNumber: n, dueDate: `2026-0${n}-10`, amount: 605, status, ...extra });
+
+  /** Neta 1000 + 21% = 1210 en dos cuotas de 605. */
+  const createPolicy = async (overrides = {}) => {
+    const { body } = await call('post', '/policies', {
+      ...base, currency: 'ARS', netPremium: 1000, taxAmount: 210, totalPremium: 1210, commissionPercentage: 10,
+      installments: [installment(1), installment(2)], ...overrides,
+    }).expect(201);
+    created.push(body.id);
+    return body;
+  };
+  const setInstallments = (policy: any, statuses: string[], status = 200) =>
+    call('patch', `/policies/${policy.id}`, {
+      installments: policy.installments.map((i: any, n: number) => ({ ...i, amount: Number(i.amount), status: statuses[n] })),
+    }).expect(status);
+
+  beforeAll(async () => {
+    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
+    app = module.createNestApplication();
+    configureApp(app);
+    await app.init();
+    db = app.get(DataSource);
+    const [{ current_database: name }] = await db.query('SELECT current_database()');
+    if (name !== 'POLICY_SYNC_TEST') throw new Error(`Base inesperada: ${name}`);
+
+    const res = await request(app.getHttpServer()).post('/api/auth/register')
+      .send({ email: `circuito.${Date.now()}@example.com`, password: 'Tester123', fullName: 'Tester Circuito' });
+    token = res.body.token;
+
+    // Agente con contrato con la aseguradora del plan.
+    const [row] = await db.query(`
+      SELECT pl.id AS "planId", b.insurer_id AS "insurerId", k.agent_id AS "agentId",
+        (SELECT id FROM clients LIMIT 1) AS "clientId",
+        (SELECT id FROM policy_status WHERE slug = 'ACTIVE') AS "policyStatusId",
+        (SELECT id FROM policy_category LIMIT 1) AS "policyCategoryId"
+      FROM plans pl JOIN products p ON p.id = pl.product_id JOIN branches b ON b.id = p.branch_id
+      JOIN agent_contracts k ON k.insurer_id = b.insurer_id AND k.is_active LIMIT 1`);
+    base = { ...row, policyNumber: 'X', validityStart: '2026-01-01', validityEnd: '2027-01-01', issuedDate: '2026-01-01' };
+  });
+
+  afterAll(async () => {
+    if (created.length) {
+      await db.query('DELETE FROM cash_flows WHERE policy_id = ANY($1)', [created]);
+      await db.query('DELETE FROM commissions WHERE policy_id = ANY($1)', [created]);
+      await db.query('DELETE FROM policies WHERE id = ANY($1)', [created]);
+      await db.query(`DELETE FROM cash_flows WHERE reference_number LIKE 'QA-%'`);
+      await db.query(`DELETE FROM commission_settlements WHERE settlement_number LIKE 'QA-%'`);
+    }
+    await db.query(`UPDATE system_settings SET value = 'ON_COLLECTION' WHERE key = 'COMMISSION_ACCRUAL'`);
+    await app.close();
+  });
+
+  it('sin cuotas pagadas no hay caja ni comisión', async () => {
+    const { id } = await createPolicy();
+    expect(await movements(id)).toHaveLength(0);
+    expect(await commissions(id)).toHaveLength(0);
+  });
+
+  it('pagar una cuota crea el ingreso y la comisión sobre la prima sin impuestos', async () => {
+    const policy = await createPolicy();
+    const { body } = await setInstallments(policy, ['PAID', 'PENDING']);
+
+    const [income, ...others] = await movements(policy.id);
+    expect(others).toHaveLength(0);
+    expect(income).toMatchObject({ type: 'INCOME', category: 'COBRANZAS', amount: '605.00', currency: 'ARS', is_automatic: true });
+    // 1000 de neta en dos cuotas: 500 por cuota al 10%.
+    const [commission] = await commissions(policy.id);
+    expect(commission).toMatchObject({ premium_amount: '500.00', commission_amount: '50.00', status: 'PENDING', currency: 'ARS' });
+    expect(commission.contract_id).toBeTruthy();
+    expect(body.installments[0].paymentDate).toBeTruthy();
+  });
+
+  it('guardar de nuevo no duplica', async () => {
+    const policy = await createPolicy();
+    const { body } = await setInstallments(policy, ['PAID', 'PENDING']);
+    await setInstallments(body, ['PAID', 'PENDING']);
+    await call('patch', `/policies/${policy.id}`, { paymentMethod: 'CASH' }).expect(200);
+    expect(await movements(policy.id)).toHaveLength(1);
+    expect(await commissions(policy.id)).toHaveLength(1);
+  });
+
+  it('dos guardados a la vez no registran dos cobros', async () => {
+    const policy = await createPolicy();
+    await Promise.all([setInstallments(policy, ['PAID', 'PENDING']), setInstallments(policy, ['PAID', 'PENDING'])]);
+    expect(await movements(policy.id)).toHaveLength(1);
+    expect(await commissions(policy.id)).toHaveLength(1);
+  });
+
+  it('anular el pago o borrar la cuota revierte los dos', async () => {
+    const policy = await createPolicy({ installments: [installment(1, 'PAID'), installment(2, 'PAID')] });
+    expect(await movements(policy.id)).toHaveLength(2);
+    const { body } = await setInstallments(policy, ['PENDING', 'PAID']);
+    expect(await movements(policy.id)).toHaveLength(1);
+    expect(await commissions(policy.id)).toHaveLength(1);
+    await call('patch', `/policies/${body.id}`, { installments: [] }).expect(200);
+    expect(await movements(policy.id)).toHaveLength(0);
+    expect(await commissions(policy.id)).toHaveLength(0);
+  });
+
+  it('usa la prima comisionable si está cargada', async () => {
+    const { id } = await createPolicy({ commissionablePremium: 800, installments: [installment(1, 'PAID'), installment(2)] });
+    expect((await commissions(id))[0].premium_amount).toBe('400.00');
+  });
+
+  it('sin porcentaje en la póliza usa el del contrato', async () => {
+    const { id, agentId, insurerId } = await createPolicy({ commissionPercentage: 0, installments: [installment(1, 'PAID'), installment(2)] });
+    const [commission] = await commissions(id);
+    const levels = await db.query(
+      'SELECT l.commission_percentage FROM contract_levels l JOIN agent_contracts k ON k.id = l.contract_id WHERE k.agent_id = $1 AND k.insurer_id = $2',
+      [agentId, insurerId]);
+    expect(levels.map((l: any) => l.commission_percentage)).toContain(commission.percentage);
+  });
+
+  it('un cobro viejo, sin movimiento enlazado, no se vuelve a registrar', async () => {
+    const policy = await createPolicy();
+    await db.query(`UPDATE policy_installments SET status = 'PAID', payment_date = '2026-01-10' WHERE id = $1`, [policy.installments[0].id]);
+    await setInstallments(policy, ['PAID', 'PENDING']);
+    expect(await movements(policy.id)).toHaveLength(0);
+    expect(await commissions(policy.id)).toHaveLength(0);
+  });
+
+  describe('liquidación', () => {
+    const settle = (ids: string[], status = 201) =>
+      call('post', '/commissions/settlements', { settlementNumber: `QA-${Date.now()}-${Math.random()}`, commissionIds: ids }).expect(status);
+
+    it('genera el egreso, bloquea el pago y al anularla se revierte', async () => {
+      const policy = await createPolicy({ installments: [installment(1, 'PAID'), installment(2)] });
+      const [commission] = await commissions(policy.id);
+      const { body: settlement } = await settle([commission.id]);
+      const expense = () => db.query('SELECT * FROM cash_flows WHERE settlement_id = $1 AND deleted_at IS NULL', [settlement.id]);
+      expect(await expense()).toMatchObject([{ type: 'EXPENSE', amount: '50.00', currency: 'ARS' }]);
+
+      const { body: error } = await setInstallments(policy, ['PENDING', 'PENDING'], 400);
+      expect(error.message).toBe('COMMISSION_ALREADY_SETTLED');
+      expect(await movements(policy.id)).toHaveLength(1);
+
+      await call('delete', `/commissions/settlements/${settlement.id}`).expect(200);
+      expect(await db.query('SELECT 1 FROM cash_flows WHERE reference_number = $1 AND deleted_at IS NULL', [settlement.settlementNumber])).toHaveLength(0);
+      expect((await commissions(policy.id))[0]).toMatchObject({ status: 'PENDING', settlement_id: null, payment_date: null });
+      await setInstallments(policy, ['PENDING', 'PENDING']);
+      expect(await movements(policy.id)).toHaveLength(0);
+    });
+
+    it('no mezcla pesos con dólares', async () => {
+      const paid = { installments: [installment(1, 'PAID')] };
+      const [a, b] = [await createPolicy(paid), await createPolicy({ ...paid, currency: 'USD' })];
+      const ids = [(await commissions(a.id))[0].id, (await commissions(b.id))[0].id];
+      expect((await settle(ids, 400)).body.message).toBe('MIXED_CURRENCIES');
+      expect((await commissions(a.id))[0].status).toBe('PENDING');
+    });
+  });
+
+  it('un movimiento automático no se borra ni cambia de monto desde Caja', async () => {
+    const policy = await createPolicy({ installments: [installment(1, 'PAID')] });
+    const [{ id }] = await movements(policy.id);
+    await call('delete', `/cash-flow/${id}`).expect(400);
+    await call('patch', `/cash-flow/${id}`, { amount: 1 }).expect(400);
+    await call('patch', `/cash-flow/${id}`, { amount: 605, referenceNumber: 'QA-1' }).expect(200);
+  });
+
+  describe('al emitir', () => {
+    const accrual = (value: string) =>
+      call('patch', '/options', { settings: [{ key: 'COMMISSION_ACCRUAL', value, category: 'FINANCIAL' }] }).expect(200);
+    beforeAll(() => accrual('ON_ISSUE'));
+
+    it('la póliza emitida devenga una sola comisión por la prima completa', async () => {
+      const policy = await createPolicy();
+      expect(await commissions(policy.id)).toMatchObject([{ premium_amount: '1000.00', installment_id: null }]);
+      await setInstallments(policy, ['PAID', 'PAID']);
+      expect(await commissions(policy.id)).toHaveLength(1);
+      expect(await movements(policy.id)).toHaveLength(2);
+
+      // Volver a "al cobrar" no la comisiona de nuevo.
+      await accrual('ON_COLLECTION');
+      await setInstallments(policy, ['PENDING', 'PENDING']);
+      await setInstallments(policy, ['PAID', 'PAID']);
+      expect(await commissions(policy.id)).toHaveLength(1);
+      await accrual('ON_ISSUE');
+    });
+
+    it('una cotizada devenga recién al activarse', async () => {
+      const [{ id: quoted }] = await db.query(`SELECT id FROM policy_status WHERE slug = 'QUOTED'`);
+      const { id } = await createPolicy({ policyStatusId: quoted });
+      expect(await commissions(id)).toHaveLength(0);
+      await call('patch', `/policies/${id}`, { policyStatusId: base.policyStatusId }).expect(200);
+      expect(await commissions(id)).toHaveLength(1);
+    });
+  });
+});

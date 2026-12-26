@@ -13,6 +13,7 @@ import { PolicyDependent } from './entities/policy-dependent.entity';
 import { PolicyBeneficiary } from './entities/policy-beneficiary.entity';
 import { PolicyAdditionalCoverage } from './entities/policy-additional-coverage.entity';
 import { PolicyEndorsement } from './entities/policy-endorsement.entity';
+import { PolicyBillingService } from './policy-billing.service';
 import { CreatePolicyDto } from './dto/create-policy.dto';
 import { UpdatePolicyDto } from './dto/update-policy.dto';
 import { PolicyDto } from './dto/policy.dto';
@@ -26,6 +27,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
     @InjectRepository(Policy)
     private readonly policyRepository: Repository<Policy>,
     private readonly dataSource: DataSource,
+    private readonly billing: PolicyBillingService,
   ) {
     super(policyRepository);
   }
@@ -75,6 +77,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       if (additionalCoverages?.length) await this.saveChildren(r.coverage, additionalCoverages, d => this.mapCoverage(d, saved.id));
       if (installments?.length) await this.saveChildren(r.installment, installments, d => this.mapInstallment(d, saved.id));
       if (endorsements?.length) await this.saveChildren(r.endorsement, endorsements, d => this.mapEndorsement(d, saved.id));
+
+      await this.billing.sync(qr.manager, saved.id, new Map());
 
       await qr.commitTransaction();
       return this.findOne(saved.id);
@@ -165,6 +169,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
         where: { id },
         // Las relaciones que cambian las asigna `assignRelationIds`.
         loadEagerRelations: false,
+        // Dos guardados simultáneos no pueden registrar el mismo cobro dos veces.
+        lock: { mode: 'pessimistic_write' },
       });
 
       if (!policy) {
@@ -187,7 +193,9 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       this.assignRelationIds(policy, updateDto);
       await policyRepo.save(policy);
 
-      // Reemplazar entidades hijas (delete + insert)
+      const installmentsBefore = await this.billing.snapshot(qr.manager, id);
+
+      // Reemplazar entidades hijas
       const r = this.getChildRepos(qr);
       await this.replaceChildren(r.vehicle, id, vehicles, d => this.mapVehicle(d, id));
       await this.replaceChildren(r.property, id, properties, d => this.mapProperty(d, id));
@@ -196,6 +204,8 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       await this.replaceChildren(r.coverage, id, additionalCoverages, d => this.mapCoverage(d, id));
       await this.replaceChildren(r.installment, id, installments, d => this.mapInstallment(d, id));
       await this.replaceChildren(r.endorsement, id, endorsements, d => this.mapEndorsement(d, id));
+
+      await this.billing.sync(qr.manager, id, installmentsBefore);
 
       await qr.commitTransaction();
       return this.findOne(id);

@@ -4,6 +4,11 @@ import { BusinessType } from '../enums/business-type.enum';
 import { CreatePolicyEndorsementDto } from './create-policy-endorsement.dto';
 
 export class CreatePolicyInstallmentDto {
+  /** Id de la fila existente. Se conserva: Caja y Comisiones la referencian. */
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsNumber()
   @Min(1)
   installmentNumber: number;
@@ -289,6 +294,11 @@ export class CreatePolicyDto {
   @IsNumber()
   @Min(0)
   totalPremium: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0)
+  commissionablePremium?: number | null;
 
   @IsOptional()
   @IsNumber()

@@ -27,6 +27,9 @@ export class CommissionSettlementDto {
     totalAmount: number;
 
     @Expose()
+    currency: string | null;
+
+    @Expose()
     status: string;
 
     @Expose()

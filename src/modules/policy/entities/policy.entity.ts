@@ -103,6 +103,10 @@ export class Policy {
   @Column({ name: 'total_premium', type: 'decimal', precision: 12, scale: 2 })
   totalPremium: number;
 
+  /** Parte de la prima que comisiona. Vacía: la prima neta. */
+  @Column({ name: 'commissionable_premium', type: 'decimal', precision: 12, scale: 2, nullable: true })
+  commissionablePremium: number | null;
+
   @Column({ name: 'commission_percentage', type: 'decimal', precision: 5, scale: 2, nullable: true })
   commissionPercentage: number;
 

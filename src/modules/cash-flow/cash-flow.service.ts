@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
@@ -91,6 +91,7 @@ export class CashFlowService extends BaseService<CashFlow, CashFlowDto> {
 
             if (!entity) throw new NotFoundException(`CashFlow with id ${id} not found`);
 
+            this.assertEditable(entity, updateDto);
             Object.assign(entity, updateDto);
             syncRelationIds(entity, updateDto, {
                 policyId: 'policy',
@@ -108,6 +109,24 @@ export class CashFlowService extends BaseService<CashFlow, CashFlowDto> {
             await qr.release();
         }
         return this.findOne(id);
+    }
+
+    async remove(id: string): Promise<void> {
+        const entity = await this.cashFlowRepository.findOne({ where: { id } });
+        if (entity?.isAutomatic) throw new BadRequestException('MOVEMENT_IS_AUTOMATIC');
+        await super.remove(id);
+    }
+
+    /** Un movimiento automático se corrige en la póliza o la liquidación que lo generó. */
+    private assertEditable(entity: CashFlow, dto: UpdateCashFlowDto): void {
+        if (!entity.isAutomatic) return;
+        const changes = (key: 'type' | 'policyId' | 'settlementId') =>
+            dto[key] !== undefined && (dto[key] || null) !== (entity[key] || null);
+        const amountChanges = dto.amount !== undefined && Number(dto.amount) !== Number(entity.amount);
+
+        if (amountChanges || changes('type') || changes('policyId') || changes('settlementId')) {
+            throw new BadRequestException('MOVEMENT_IS_AUTOMATIC');
+        }
     }
 
     private toDto(entity: CashFlow): CashFlowDto {

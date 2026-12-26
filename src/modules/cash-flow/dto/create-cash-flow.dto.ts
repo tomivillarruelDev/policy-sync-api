@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
+import { Length, IsString, IsOptional, IsNumber, IsDate, IsUUID } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class CreateCashFlowDto {
@@ -14,6 +14,11 @@ export class CreateCashFlowDto {
 
     @IsNumber()
     amount: number;
+
+    @IsOptional()
+    @IsString()
+    @Length(3, 3)
+    currency?: string;
 
     @IsString()
     category: string;

@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { AuditableEntity } from 'src/common/entities/auditable.entity';
 import { Agent } from 'src/modules/agent/entities/agent.entity';
 import { Insurer } from 'src/modules/insurer/entities/insurer.entity';
@@ -82,6 +82,18 @@ export class CashFlow {
     @ManyToOne(() => CommissionSettlement, { nullable: true, onDelete: 'SET NULL' })
     @JoinColumn({ name: 'settlement_id' })
     settlement: CommissionSettlement;
+
+    @Column({ name: 'currency', type: 'varchar', length: 3, nullable: true })
+    currency: string | null;
+
+    /** Cuota que lo originó. Sin FK: tiene que sobrevivir para revertir una cuota borrada. */
+    @Index()
+    @Column({ name: 'installment_id', type: 'uuid', nullable: true })
+    installmentId: string | null;
+
+    /** Lo generó una cuota o una liquidación: no se edita ni se borra desde Caja. */
+    @Column({ name: 'is_automatic', default: false })
+    isAutomatic: boolean;
 
     @Column(() => AuditableEntity, { prefix: false })
     audit: AuditableEntity;

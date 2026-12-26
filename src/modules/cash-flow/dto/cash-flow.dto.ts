@@ -17,6 +17,12 @@ export class CashFlowDto {
     amount: number;
 
     @Expose()
+    currency: string | null;
+
+    @Expose()
+    isAutomatic: boolean;
+
+    @Expose()
     category: string;
 
     @Expose()

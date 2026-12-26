@@ -9,6 +9,8 @@ import { syncRelationIds } from 'src/common/utils/relation-sync.util';
 import { PaginationDto } from 'src/common/dtos/pagination.dto';
 import { PaginatedResult } from 'src/common/interfaces/paginated-result.interface';
 
+import { CashFlow } from '../cash-flow/entities/cash-flow.entity';
+import { Policy } from '../policy/entities/policy.entity';
 import { Commission } from './entities/commission.entity';
 import { CommissionDto } from './dto/commission.dto';
 import { CreateCommissionDto } from './dto/create-commission.dto';
@@ -135,6 +137,7 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
             agentName: agentCalculated,
             insurerName: insurerCalculated,
             policyNumber: policyCalculated,
+            currency: entity.currency ?? entity.policy?.currency ?? null,
             contractId: entity.contract?.id ?? entity.contractId ?? null,
             contractNumber: entity.contract?.contractNumber ?? null,
             settlementId: entity.settlement?.id ?? entity.settlementId ?? null,
@@ -168,6 +171,38 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
         return commissions;
     }
 
+    /** Pesos y dólares no se suman: cada liquidación es de una sola moneda. */
+    private async singleCurrency(qr: QueryRunner, commissions: Commission[]): Promise<string | null> {
+        const policyIds = commissions.filter(c => !c.currency && c.policyId).map(c => c.policyId);
+        const policies = policyIds.length
+            ? await qr.manager.find(Policy, { where: { id: In(policyIds) }, loadEagerRelations: false })
+            : [];
+        const byPolicy = new Map(policies.map(p => [p.id, p.currency]));
+
+        const currencies = new Set(commissions.map(c => c.currency ?? byPolicy.get(c.policyId) ?? null));
+        if (currencies.size > 1) throw new BadRequestException('MIXED_CURRENCIES');
+        return [...currencies][0] ?? null;
+    }
+
+    private async registerExpense(qr: QueryRunner, settlement: CommissionSettlement): Promise<void> {
+        const repo = qr.manager.getRepository(CashFlow);
+        await repo.save(repo.create({
+            movementCode: `MOV-${new Date().getFullYear()}-${Math.random().toString(36).substring(2, 10).toUpperCase()}`,
+            type: 'EXPENSE',
+            category: 'LIQUIDACION',
+            concept: `Liquidación de comisiones ${settlement.settlementNumber}`,
+            amount: settlement.totalAmount,
+            currency: settlement.currency,
+            paymentMethod: 'BANK_TRANSFER',
+            referenceNumber: settlement.settlementNumber,
+            movementDate: settlement.settlementDate,
+            agentId: settlement.agentId,
+            insurerId: settlement.insurerId,
+            settlementId: settlement.id,
+            isAutomatic: true,
+        }));
+    }
+
     async createSettlement(createDto: CreateCommissionSettlementDto): Promise<CommissionSettlementDto> {
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
@@ -184,9 +219,11 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
                 ? await this.lockPendingCommissions(qr, commissionIds, createDto)
                 : [];
 
+            const currency = await this.singleCurrency(qr, commissions);
             const cents = commissions.reduce((sum, c) => sum + Math.round(Number(c.commissionAmount) * 100), 0);
             const entity = repo.create({
                 ...settlementData,
+                currency,
                 settlementNumber,
                 settlementDate,
                 totalAmount: commissionIds ? cents / 100 : createDto.totalAmount ?? 0,
@@ -201,6 +238,7 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
                     paymentDate: settlementDate,
                 });
             }
+            await this.registerExpense(qr, saved);
             await qr.commitTransaction();
             savedId = saved.id;
         } catch (error) {
@@ -263,6 +301,10 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
         });
         try {
             await this.settlementsRepository.save(entity);
+            await this.dataSource.getRepository(CashFlow).update(
+                { settlementId: id, isAutomatic: true },
+                { amount: entity.totalAmount, movementDate: entity.settlementDate },
+            );
         } catch (error) {
             handleDBErrors(error);
         }
@@ -272,7 +314,16 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
     async removeSettlement(id: string): Promise<void> {
         const entity = await this.settlementsRepository.findOne({ where: { id } });
         if (!entity) throw new NotFoundException(`CommissionSettlement with id ${id} not found`);
-        await this.settlementsRepository.remove(entity);
+        // Las comisiones vuelven a estar pendientes y el egreso se da de baja.
+        await this.dataSource.transaction(async manager => {
+            await manager.update(Commission, { settlementId: id }, {
+                settlementId: null as any,
+                status: 'PENDING',
+                paymentDate: null as any,
+            });
+            await manager.softDelete(CashFlow, { settlementId: id, isAutomatic: true });
+            await manager.remove(entity);
+        });
     }
 
     private toSettlementDto(entity: CommissionSettlement): CommissionSettlementDto {

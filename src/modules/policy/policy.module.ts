@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { PolicyBillingService } from './policy-billing.service';
 import { PolicyService } from './policy.service';
 import { PolicyController } from './policy.controller';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -24,7 +25,7 @@ import { RoofMaterialModule } from './catalogs/roof-material/roof-material.modul
     RoofMaterialModule,
   ],
   controllers: [PolicyController],
-  providers: [PolicyService],
+  providers: [PolicyService, PolicyBillingService],
   exports: [
     PolicyService,
     PolicyCategoryModule,

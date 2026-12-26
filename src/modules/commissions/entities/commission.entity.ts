@@ -1,4 +1,4 @@
-import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn } from 'typeorm';
+import { Entity, PrimaryGeneratedColumn, Column, ManyToOne, JoinColumn, Index } from 'typeorm';
 import { AuditableEntity } from 'src/common/entities/auditable.entity';
 import { Policy } from 'src/modules/policy/entities/policy.entity';
 import { Agent } from 'src/modules/agent/entities/agent.entity';
@@ -78,6 +78,14 @@ export class Commission {
     @ManyToOne(() => CommissionSettlement, (s) => s.commissions, { nullable: true })
     @JoinColumn({ name: 'settlement_id' })
     settlement: CommissionSettlement;
+
+    @Column({ name: 'currency', type: 'varchar', length: 3, nullable: true })
+    currency: string | null;
+
+    /** Cuota que lo originó. Sin FK: tiene que sobrevivir para revertir una cuota borrada. */
+    @Index()
+    @Column({ name: 'installment_id', type: 'uuid', nullable: true })
+    installmentId: string | null;
 
     @Column(() => AuditableEntity, { prefix: false })
     audit: AuditableEntity;

@@ -41,6 +41,9 @@ export class CommissionSettlement {
     @OneToMany(() => Commission, (commission) => commission.settlement)
     commissions: Commission[];
 
+    @Column({ name: 'currency', type: 'varchar', length: 3, nullable: true })
+    currency: string | null;
+
     @Column(() => AuditableEntity, { prefix: false })
     audit: AuditableEntity;
 }

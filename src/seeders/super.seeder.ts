@@ -438,8 +438,6 @@ export class SuperSeeder {
         // 5. AGENTES REALES
         this.logger.log(`🧑‍💼 [5/7] Generando ${NUM_AGENTS} Agentes de Seguros...`);
         const agents: any[] = [];
-        /** `agentId:insurerId` -> contractId, para enlazar cada comisión con su contrato. */
-        const contractIds = new Map<string, string>();
         /** insurerId -> agentes con contrato: sólo ellos pueden vender sus pólizas. */
         const agentsByInsurer = new Map<string, any[]>();
         for (let m = 0; m < NUM_AGENTS; m++) {
@@ -468,7 +466,7 @@ export class SuperSeeder {
                 .filter((ins, idx, all) => ins && all.indexOf(ins) === idx);
             for (const [k, insurer] of agentInsurers.entries()) {
                 try {
-                    const contract = await this.contractService.create({
+                    await this.contractService.create({
                         contractNumber: `CTR-${agentCode}-${k + 1}`,
                         agentId: agent.id,
                         agencyId: selectedAgency?.id,
@@ -479,9 +477,6 @@ export class SuperSeeder {
                             { levelName: 'Nivel Junior Asistente', commissionPercentage: 8 },
                         ],
                     } as any);
-                    // El contrato define el % de comisión del agente, así que se
-                    // guarda para enlazarlo desde cada comisión (ver mapa §3.5).
-                    contractIds.set(`${agent.id}:${insurer.id}`, (contract as any)?.id);
                     agentsByInsurer.set(insurer.id, [...(agentsByInsurer.get(insurer.id) ?? []), agent]);
                 } catch (e) { this.contarFallo('contratos de agente', e); }
             }
@@ -794,68 +789,26 @@ export class SuperSeeder {
         // --- 8. SEEDING MODULOS UNIFICADOS DERIVADOS DE POLIZAS Y SISTEMA ---
         this.logger.log('💥 [8/8] Generando datos de Comisiones, Siniestros, Caja, CRM/Leads, Cotizaciones e Incentivos...');
         
-        // 8.1 Comisiones
-        for (const item of createdPolicyEntities) {
-            try {
-                // Una póliza con emisión futura todavía no puede tener la comisión paga.
-                const estadoComision = item.issuedDate.getTime() > Date.now()
-                    ? 'PENDING'
-                    : faker.helpers.arrayElement(['PENDING', 'PAID', 'PAID', 'CANCELLED']);
-                await this.commissionsService.create({
-                    policyId: item.policy.id,
-                    agentId: item.agent.id,
-                    insurerId: item.insurerId,
-                    // Regla de cálculo: la comisión sale de la prima cruzada con
-                    // el contrato del agente (mapa §3.5).
-                    contractId: contractIds.get(`${item.agent.id}:${item.insurerId}`),
-                    premiumAmount: item.totalPremium,
-                    percentage: item.commissionPercentage,
-                    status: estadoComision,
-                    dueDate: item.issuedDate,
-                    // Una comisión cobrada tiene que tener fecha de pago: sin
-                    // esto quedaban 479 comisiones "pagadas" con el campo vacío.
-                    paymentDate: estadoComision === 'PAID'
-                        ? faker.date.between({ from: item.issuedDate, to: new Date() })
-                        : undefined,
-                });
-            } catch (e) { this.contarFallo('comisiones', e); }
-        }
-
-        // 8.1b Liquidaciones de Comisiones (Settlements)
+        // 8.1 Comisiones: las devenga la póliza por cada cuota pagada. Acá sólo se
+        // liquidan los ocho grupos más grandes de un agente, aseguradora y moneda.
         try {
             this.logger.log('💰 Generando Liquidaciones de Comisiones (Settlements)...');
-            const settlementRepo = this.dataSource.getRepository('CommissionSettlement');
-            const commRepo = this.dataSource.getRepository('Commission');
-            const allComms = await commRepo.find();
-            // Una liquidación es de un agente con una aseguradora: se agrupan sus
-            // comisiones y se liquidan los ocho grupos más grandes.
+            const pending = await this.dataSource.getRepository('Commission').find({ where: { status: 'PENDING' } });
             const groups = new Map<string, any[]>();
-            for (const c of allComms.filter((c: any) => c.status !== 'CANCELLED')) {
-                const key = `${c.agentId}:${c.insurerId}`;
+            for (const c of pending as any[]) {
+                const key = `${c.agentId}:${c.insurerId}:${c.currency}`;
                 groups.set(key, [...(groups.get(key) ?? []), c]);
             }
             const toSettle = [...groups.values()].sort((x, y) => y.length - x.length).slice(0, 8);
             for (const [s, group] of toSettle.entries()) {
-                const subset = group.slice(0, 10);
-                const totalAmount = subset.reduce((acc, c: any) => acc + Number(c.commissionAmount || 0), 0);
-                const settlement = await settlementRepo.save({
+                await this.commissionsService.createSettlement({
                     settlementNumber: `LIQ-2026-${100 + s}`,
-                    settlementDate: new Date(),
-                    insurerId: subset[0].insurerId,
-                    agentId: subset[0].agentId,
-                    totalAmount,
+                    insurerId: group[0].insurerId,
+                    agentId: group[0].agentId,
+                    commissionIds: group.slice(0, 10).map(c => c.id),
                     status: faker.helpers.arrayElement(['DRAFT', 'APPROVED', 'PAID']),
-                    notes: `Liquidación mensual de comisiones correspondiente a pólizas emitidas.`,
+                    notes: 'Liquidación mensual de comisiones correspondiente a cuotas cobradas.',
                 });
-                for (const c of subset) {
-                    // Al liquidarse queda pagada, así que lleva la fecha
-                    // de la liquidación como fecha de pago.
-                    await commRepo.update(c.id, {
-                        settlementId: settlement.id,
-                        status: 'SETTLED',
-                        paymentDate: settlement.settlementDate,
-                    });
-                }
             }
         } catch (e) { this.contarFallo('liquidaciones', e); }
 
@@ -917,29 +870,7 @@ export class SuperSeeder {
             } catch (e) { this.contarFallo('siniestros', e); }
         }
 
-        // 8.3 Movimientos de Caja (Ingresos por cuotas cobradas + Egresos operativos)
-        for (const item of createdPolicyEntities) {
-            for (const inst of item.installments || []) {
-                if (inst.status === 'PAID') {
-                    try {
-                        await this.cashFlowService.create({
-                            type: 'INCOME',
-                            concept: `Cobranza Cuota #${inst.installmentNumber} Póliza ${item.policy.policyNumber}`,
-                            amount: inst.amount,
-                            category: 'COBRANZAS',
-                            paymentMethod: faker.helpers.arrayElement(['CREDIT_CARD', 'BANK_TRANSFER', 'CASH', 'DIRECT_DEBIT']),
-                            referenceNumber: `REC-${faker.number.int({ min: 10000, max: 99999 })}`,
-                            movementDate: new Date(inst.paymentDate || inst.dueDate),
-                            agentId: item.agent.id,
-                            agencyId: item.agent.agencyId,
-                            insurerId: item.insurerId,
-                            policyId: item.policy.id,
-                        });
-                    } catch (e) { this.contarFallo('caja: cobranzas', e); }
-                }
-            }
-        }
-
+        // 8.3 Caja: las cobranzas y las liquidaciones se registran solas.
         // Registrar egresos operativos reales de caja
         const expenseCategories = ['ALQUILER', 'SERVICIOS', 'HONORARIOS', 'SISTEMAS', 'EQUIPAMIENTO', 'COMISIONES'];
         const expenseConcepts = [
@@ -970,30 +901,6 @@ export class SuperSeeder {
                 });
             } catch (e) { this.contarFallo('caja: egresos', e); }
         }
-
-        // 8.3b Egresos por liquidación de comisiones.
-        // Cierra la relación "Comisiones -> Caja" del mapa (§5): al liquidarse
-        // al agente, la liquidación impacta como movimiento de caja.
-        try {
-            const settlementRepo = this.dataSource.getRepository('CommissionSettlement');
-            const settlements = await settlementRepo.find();
-            for (const st of settlements as any[]) {
-                try {
-                    await this.cashFlowService.create({
-                        type: 'EXPENSE',
-                        concept: `Liquidación de comisiones ${st.settlementNumber}`,
-                        amount: Number(st.totalAmount || 0),
-                        category: 'LIQUIDACION',
-                        paymentMethod: 'BANK_TRANSFER',
-                        referenceNumber: st.settlementNumber,
-                        movementDate: st.settlementDate,
-                        agentId: st.agentId,
-                        insurerId: st.insurerId,
-                        settlementId: st.id,
-                    });
-                } catch (e) { this.contarFallo('caja: liquidaciones', e); }
-            }
-        } catch (e) { this.contarFallo('caja: liquidaciones', e); }
 
         // 8.4 CRM / Leads
         for (let s = 0; s < 50; s++) {
@@ -1075,6 +982,7 @@ export class SuperSeeder {
         const settingsToSeed = [
             { key: 'SYSTEM_NAME', value: 'PolicySync', category: 'GENERAL', description: 'Nombre oficial de la plataforma' },
             { key: 'DEFAULT_CURRENCY', value: 'ARS', category: 'FINANCIAL', description: 'Moneda base del sistema' },
+            { key: 'COMMISSION_ACCRUAL', value: 'ON_COLLECTION', category: 'FINANCIAL', description: 'Cuándo nace la comisión: al cobrar cada cuota (ON_COLLECTION) o al emitir (ON_ISSUE)' },
             { key: 'SUPPORT_EMAIL', value: 'soporte@adminseg.net', category: 'GENERAL', description: 'Email de soporte técnico' },
             { key: 'COMPANY_NAME', value: 'AdminSEG Broker de Seguros S.A.', category: 'GENERAL', description: 'Razón social del broker' },
             { key: 'DEFAULT_LANGUAGE', value: 'es', category: 'GENERAL', description: 'Idioma predeterminado del portal' },

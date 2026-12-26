@@ -102,6 +102,9 @@ export class PolicyDto {
     totalPremium: number;
 
     @Expose()
+    commissionablePremium: number | null;
+
+    @Expose()
     commissionPercentage: number;
 
     @Expose()

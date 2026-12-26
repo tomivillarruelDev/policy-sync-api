@@ -14,6 +14,7 @@ import { User } from './entities/user.entity';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { JwtPayload } from './interfaces';
+import { Role } from './access';
 
 @Injectable()
 export class AuthService {
@@ -28,16 +29,22 @@ export class AuthService {
       const { email, password, fullName } = registerDto;
 
       // Crear el usuario
+      // La primera cuenta es la del dueño; las demás esperan que un
+      // administrador las apruebe y les dé un rol.
+      const isFirst = !(await this.userRepository.exists());
       const user = this.userRepository.create({
         email: email.toLowerCase(),
         password,
         fullName,
+        isActive: isFirst,
+        roles: [isFirst ? Role.ADMIN : Role.AGENT],
       });
 
       await this.userRepository.save(user);
 
       // Eliminar la contraseña del objeto de respuesta
       const { password: _, ...userWithoutPassword } = user;
+      if (!user.isActive) return { ...userWithoutPassword, pending: true };
 
       return {
         ...userWithoutPassword,
@@ -54,6 +61,7 @@ export class AuthService {
     // Buscar usuario por email
     const user = await this.userRepository.findOne({
       where: { email: email.toLowerCase() },
+      select: { id: true, email: true, fullName: true, isActive: true, roles: true, agentId: true, password: true },
     });
 
     if (!user) {
@@ -63,6 +71,7 @@ export class AuthService {
     if (!(await user.comparePassword(password))) {
       throw new UnauthorizedException('INVALID_CREDENTIALS');
     }
+    if (!user.isActive) throw new UnauthorizedException('ACCOUNT_NOT_ACTIVE');
 
     const { password: _, ...userWithoutPassword } = user;
 

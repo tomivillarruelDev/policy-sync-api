@@ -1,3 +1,5 @@
+import { RequestContext } from 'src/common/context/request-context';
+import { assertOwnClient, ownQuotationIds } from 'src/common/utils/agent-scope.util';
 import { getClientName } from 'src/common/utils/client-name.util';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -26,7 +28,13 @@ export class QuotationsService extends BaseService<Quotation, QuotationDto> {
         super(quotationsRepository);
     }
 
+    protected override scope() {
+        const agent = RequestContext.agentScope;
+        return agent ? { id: ownQuotationIds() } : undefined;
+    }
+
     async create(createDto: CreateQuotationDto): Promise<QuotationDto> {
+        await assertOwnClient(this.dataSource.manager, createDto.clientId);
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -80,6 +88,8 @@ export class QuotationsService extends BaseService<Quotation, QuotationDto> {
     }
 
     async update(id: string, updateDto: UpdateQuotationDto): Promise<QuotationDto> {
+        await this.assertInScope(id);
+        await assertOwnClient(this.dataSource.manager, updateDto.clientId);
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();

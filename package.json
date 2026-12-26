@@ -17,6 +17,7 @@
     "test:watch": "jest --watch",
     "test:cov": "jest --coverage",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
+    "user:admin": "node scripts/make-admin.js",
     "test:db": "node test/prepare-db.js",
     "test:e2e": "npm run test:db && jest --config ./test/jest-e2e.json --runInBand",
     "seed:location": "ts-node -r tsconfig-paths/register src/seeders/cli/cli.ts seed:location",

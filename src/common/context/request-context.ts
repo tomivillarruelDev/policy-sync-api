@@ -5,7 +5,12 @@ export interface RequestUser {
     id: string;
     fullName?: string;
     email?: string;
+    roles?: string[];
+    agentId?: string | null;
 }
+
+/** No coincide con ningún agente: una cuenta sin agente enlazado no ve nada. */
+const NO_AGENT = '00000000-0000-0000-0000-000000000000';
 
 interface Store {
     user?: RequestUser;
@@ -31,5 +36,11 @@ export class RequestContext {
      *  (seeders, tareas programadas, tests). */
     static get user(): RequestUser | undefined {
         return this.storage.getStore()?.user;
+    }
+
+    /** Agente al que se limitan los datos, o null si quien consulta ve todo. */
+    static get agentScope(): string | null {
+        const user = this.user;
+        return user?.roles?.includes('agent') ? user.agentId ?? NO_AGENT : null;
     }
 }

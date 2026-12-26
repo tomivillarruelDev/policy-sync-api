@@ -4,9 +4,13 @@ import {
   Column,
   BeforeInsert,
   BeforeUpdate,
+  JoinColumn,
+  ManyToOne,
 } from 'typeorm';
 import * as bcrypt from 'bcrypt';
 import { AuditableEntity } from 'src/common/entities/auditable.entity';
+import { Agent } from 'src/modules/agent/entities/agent.entity';
+import { Role } from '../access';
 
 @Entity('users')
 export class User {
@@ -16,7 +20,8 @@ export class User {
   @Column({ unique: true })
   email: string;
 
-  @Column()
+  /** No se lee salvo que se pida: así no viaja al navegador ni se vuelve a cifrar al guardar. */
+  @Column({ select: false })
   password: string;
 
   @Column({ name: 'full_name', nullable: true })
@@ -25,8 +30,16 @@ export class User {
   @Column({ name: 'is_active', default: true })
   isActive: boolean;
 
-  @Column('text', { array: true, default: ['user'] })
+  @Column('text', { array: true, default: [Role.AGENT] })
   roles: string[];
+
+  /** Agente que usa esta cuenta. Define qué ve cuando el rol es `agent`. */
+  @Column({ name: 'agent_id', type: 'uuid', nullable: true })
+  agentId: string | null;
+
+  @ManyToOne(() => Agent, { nullable: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'agent_id' })
+  agent: Agent | null;
 
   @Column(() => AuditableEntity, { prefix: false })
   audit: AuditableEntity;

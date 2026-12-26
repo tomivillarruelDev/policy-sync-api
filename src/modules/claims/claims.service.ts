@@ -1,3 +1,4 @@
+import { RequestContext } from 'src/common/context/request-context';
 import { getClientName } from 'src/common/utils/client-name.util';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -29,6 +30,11 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
         private readonly dataSource: DataSource,
     ) {
         super(claimsRepository);
+    }
+
+    protected override scope() {
+        const agent = RequestContext.agentScope;
+        return agent ? { policy: { agent: { id: agent } } } : undefined;
     }
 
     async create(createDto: CreateClaimDto): Promise<ClaimDto> {
@@ -134,6 +140,7 @@ export class ClaimsService extends BaseService<Claim, ClaimDto> {
     // ── Trámites, facturas y requisitos ──
 
     async findDetails(id: string) {
+        await this.assertInScope(id);
         const claim = await this.claimsRepository.findOne({ where: { id }, relations: ['policy'], loadEagerRelations: false });
         if (!claim) throw new NotFoundException(`Claim with id ${id} not found`);
 

@@ -47,8 +47,8 @@ describe('Circuito del dinero (e2e)', () => {
     const [{ current_database: name }] = await db.query('SELECT current_database()');
     if (name !== 'POLICY_SYNC_TEST') throw new Error(`Base inesperada: ${name}`);
 
-    const res = await request(app.getHttpServer()).post('/api/auth/register')
-      .send({ email: `circuito.${Date.now()}@example.com`, password: 'Tester123', fullName: 'Tester Circuito' });
+    const res = await request(app.getHttpServer()).post('/api/auth/login')
+      .send({ email: 'qa.admin@example.com', password: 'Tester123' });
     token = res.body.token;
 
     // Agente con contrato con la aseguradora del plan.

@@ -1,3 +1,5 @@
+import { RequestContext } from 'src/common/context/request-context';
+import { assertOwnClient } from 'src/common/utils/agent-scope.util';
 import { getClientName } from 'src/common/utils/client-name.util';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -26,7 +28,16 @@ export class SalesService extends BaseService<Sale, SaleDto> {
         super(salesRepository);
     }
 
+    protected override scope() {
+        const agent = RequestContext.agentScope;
+        return agent ? { agentId: agent } : undefined;
+    }
+
     async create(createDto: CreateSaleDto): Promise<SaleDto> {
+        // Un agente sólo carga oportunidades a su nombre.
+        const agentId = RequestContext.agentScope;
+        if (agentId) createDto = { ...createDto, agentId };
+        await assertOwnClient(this.dataSource.manager, createDto.clientId);
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -82,6 +93,11 @@ export class SalesService extends BaseService<Sale, SaleDto> {
     }
 
     async update(id: string, updateDto: UpdateSaleDto): Promise<SaleDto> {
+        await this.assertInScope(id);
+        // Un agente sólo carga oportunidades a su nombre.
+        const agentId = RequestContext.agentScope;
+        if (agentId) updateDto = { ...updateDto, agentId };
+        await assertOwnClient(this.dataSource.manager, updateDto.clientId);
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();

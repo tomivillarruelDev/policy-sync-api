@@ -1,3 +1,4 @@
+import { RequestContext } from 'src/common/context/request-context';
 import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -96,6 +97,7 @@ export class AgentService extends BaseService<Agent, AgentDto> {
     }
 
     async getDropdownOptions() {
+        const scope = RequestContext.agentScope;
         const agents = await this.agentRepository.createQueryBuilder('agent')
             .innerJoin('agent.realPerson', 'realPerson')
             .select([
@@ -104,6 +106,8 @@ export class AgentService extends BaseService<Agent, AgentDto> {
                 'realPerson.lastName'
             ])
             .where('agent.isActive = :isActive', { isActive: true })
+            // Un agente sólo se ve a sí mismo.
+            .andWhere(scope ? 'agent.id = :scope' : 'TRUE', { scope })
             .getMany();
 
         return agents.map(agent => ({

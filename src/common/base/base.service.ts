@@ -4,6 +4,10 @@ import {
     FindManyOptions,
     FindOneOptions,
     FindOptionsOrder,
+    FindOptionsWhere,
+    And,
+    Equal,
+    FindOperator,
     ObjectLiteral,
 } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
@@ -25,8 +29,31 @@ export abstract class BaseService<T extends ObjectLiteral, R = T> {
         return order as FindOptionsOrder<T>;
     }
 
+    /** Recorte para quien no ve todo (un agente). Sin definir: no hay recorte. */
+    protected scope(): FindOptionsWhere<T> | undefined {
+        return undefined;
+    }
+
+    private scoped<O extends FindOneOptions<T>>(options: O): O {
+        const scope = this.scope() as Record<string, any> | undefined;
+        if (!scope) return options;
+        const where: Record<string, any> = { ...(options.where as object) };
+        for (const [key, value] of Object.entries(scope)) {
+            const own = where[key] instanceof FindOperator ? where[key] : Equal(where[key]);
+            where[key] = where[key] === undefined ? value : And(own, value);
+        }
+        return { ...options, where: where as FindOptionsWhere<T> };
+    }
+
+    /** Lo ajeno se responde como inexistente. */
+    protected async assertInScope(id: string): Promise<void> {
+        if (!this.scope()) return;
+        const options = this.scoped({ where: { id } as any, loadEagerRelations: false });
+        if (!(await this.repository.exists(options))) throw new NotFoundException(`Entity with id ${id} not found`);
+    }
+
     async findAll(options?: FindManyOptions<T>): Promise<R[]> {
-        const records = await this.repository.find({ order: this.newestFirst(), ...options });
+        const records = await this.repository.find(this.scoped({ order: this.newestFirst(), ...options }));
         return records as unknown as R[];
     }
 
@@ -45,7 +72,7 @@ export abstract class BaseService<T extends ObjectLiteral, R = T> {
     ): Promise<PaginatedResult<R>> {
         // Sin parámetros de paginación → devolver todos los registros
         if (paginationDto.page === undefined && paginationDto.limit === undefined) {
-            const [records, total] = await this.repository.findAndCount({ order: this.newestFirst(), ...options });
+            const [records, total] = await this.repository.findAndCount(this.scoped({ order: this.newestFirst(), ...options }));
             return {
                 data: records as unknown as R[],
                 meta: {
@@ -63,12 +90,12 @@ export abstract class BaseService<T extends ObjectLiteral, R = T> {
         const limit = paginationDto.limit ?? 10;
         const skip = (page - 1) * limit;
 
-        const [records, total] = await this.repository.findAndCount({
+        const [records, total] = await this.repository.findAndCount(this.scoped({
             order: this.newestFirst(),
             ...options,
             take: limit,
             skip,
-        });
+        }));
 
         const totalPages = Math.ceil(total / limit);
 
@@ -86,10 +113,10 @@ export abstract class BaseService<T extends ObjectLiteral, R = T> {
     }
 
     async findOne(id: any, options?: FindOneOptions<T>): Promise<R> {
-        const record = await this.repository.findOne({
+        const record = await this.repository.findOne(this.scoped({
             where: { id } as any,
             ...options,
-        });
+        }));
 
         if (!record) {
             throw new NotFoundException(`Entity with id ${id} not found`);

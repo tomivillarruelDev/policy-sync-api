@@ -1,3 +1,5 @@
+import { RequestContext } from 'src/common/context/request-context';
+import { ownClientIds } from 'src/common/utils/agent-scope.util';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -35,6 +37,11 @@ export class ClientsService extends BaseService<Client, ClientDto> {
         private readonly dataSource: DataSource,
     ) {
         super(clientRepository);
+    }
+
+    protected override scope() {
+        const agent = RequestContext.agentScope;
+        return agent ? { id: ownClientIds() } : undefined;
     }
 
     // --- CREATE (Transactional) ---
@@ -101,6 +108,7 @@ export class ClientsService extends BaseService<Client, ClientDto> {
 
     // --- UPDATE (Transactional) ---
     async update(id: string, updateDto: UpdateClientDto): Promise<ClientDto> {
+        await this.assertInScope(id);
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();

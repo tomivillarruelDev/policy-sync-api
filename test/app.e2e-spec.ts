@@ -27,8 +27,8 @@ describe('API de PolicySync (e2e)', () => {
     if (name !== 'POLICY_SYNC_TEST') throw new Error(`Base inesperada: ${name}`);
 
     const res = await request(app.getHttpServer())
-      .post('/api/auth/register')
-      .send({ email: `qa.${Date.now()}@example.com`, password: 'Tester123', fullName: 'Tester API' })
+      .post('/api/auth/login')
+      .send({ email: 'qa.admin@example.com', password: 'Tester123' })
       .expect(201);
     token = res.body.token;
   });

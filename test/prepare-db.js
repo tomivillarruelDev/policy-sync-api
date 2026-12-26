@@ -7,6 +7,7 @@
  */
 const { execSync } = require('child_process');
 const path = require('path');
+const bcrypt = require('bcrypt');
 const { Client } = require('pg');
 
 process.loadEnvFile?.(path.join(__dirname, '..', '.env'));
@@ -64,6 +65,15 @@ async function count(client, table) {
 
   if (!cities) run('npm run -s seed:location');
   if (!policies || process.argv.includes('--fresh')) run('npm run -s seed:super');
+
+  // Los tests entran con esta cuenta.
+  const users = await connect(DB_NAME);
+  await users.query(
+    `INSERT INTO users (email, password, full_name, roles) VALUES ($1, $2, 'Tester Web', '{admin}')
+     ON CONFLICT (email) DO UPDATE SET password = EXCLUDED.password, roles = EXCLUDED.roles, is_active = true`,
+    ['qa.admin@example.com', await bcrypt.hash('Tester123', 10)],
+  );
+  await users.end();
   console.log(`Base ${DB_NAME} lista.`);
 })().catch(error => {
   console.error(error.message);

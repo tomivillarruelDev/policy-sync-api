@@ -107,7 +107,9 @@ Leer esto para saber por dónde seguir. Marcar cada ítem recién cuando tenga t
 - [ ] Cumpleaños y directorio.
 
 ## Fase 5: administración
-- [ ] Roles, permisos y registro de actividad.
+- [x] Roles y permisos: Administrador, Administrativo y Agente, con pantalla de Usuarios. La tabla de permisos está en `server/src/auth/access.ts`; lo que un agente no tiene listado, no lo puede usar. El registro público queda pendiente de aprobación.
+- [ ] Registro de actividad de usuarios, y que cada uno cambie su propia contraseña.
+- [ ] Que un superior vea las pólizas de su equipo (hoy cada agente ve sólo las suyas).
 - [ ] Importador de archivos.
 - [ ] Reportes automáticos y creador de reportes (necesita envío de mails).
 - [ ] Vencimiento de tarjetas: guardar sólo últimos 4 dígitos y vencimiento, nunca el número completo.

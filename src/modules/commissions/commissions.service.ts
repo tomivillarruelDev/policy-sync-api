@@ -1,4 +1,5 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { RequestContext } from 'src/common/context/request-context';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, In, QueryRunner, Repository } from 'typeorm';
 import { plainToInstance } from 'class-transformer';
@@ -33,7 +34,20 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
         super(commissionsRepository);
     }
 
+    protected override scope() {
+        const agent = RequestContext.agentScope;
+        return agent ? { agentId: agent } : undefined;
+    }
+
+    /** Darla por pagada es liquidar, y eso es sólo de administradores. */
+    private assertCanSettle({ status, settlementId }: UpdateCommissionDto): void {
+        const isSettling = !!settlementId || ['PAID', 'SETTLED'].includes(status ?? '');
+        const roles = RequestContext.user?.roles;
+        if (isSettling && roles && !roles.includes('admin')) throw new ForbiddenException('FORBIDDEN_ACTION');
+    }
+
     async create(createDto: CreateCommissionDto): Promise<CommissionDto> {
+        this.assertCanSettle(createDto);
         const qr = this.dataSource.createQueryRunner();
         await qr.connect();
         await qr.startTransaction();
@@ -102,6 +116,10 @@ export class CommissionsService extends BaseService<Commission, CommissionDto> {
 
             if (!entity) throw new NotFoundException(`Commission with id ${id} not found`);
 
+            // Reenviar el estado que ya tenía no es liquidarla.
+            if (updateDto.status !== entity.status || (updateDto.settlementId ?? null) !== (entity.settlementId ?? null)) {
+                this.assertCanSettle(updateDto);
+            }
             Object.assign(entity, updateDto);
             syncRelationIds(entity, updateDto, {
                 policyId: 'policy',

@@ -1,3 +1,4 @@
+import { RequestContext } from 'src/common/context/request-context';
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, DataSource, EntityManager, In, MoreThan, Not, ObjectLiteral, QueryRunner, Repository } from 'typeorm';
@@ -40,6 +41,11 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
     private readonly billing: PolicyBillingService,
   ) {
     super(policyRepository);
+  }
+
+  protected override scope() {
+    const agent = RequestContext.agentScope;
+    return agent ? { agent: { id: agent } } : undefined;
   }
 
   async create(createDto: CreatePolicyDto): Promise<PolicyDto> {
@@ -105,7 +111,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
 
 
   async findAll(): Promise<PolicyDto[]> {
-    return this.toDtos(await this.policyRepository.find({ ...POLICY_FIND_OPTIONS, order: { audit: { createdAt: 'DESC' }, id: 'ASC' } }));
+    return this.toDtos(await this.policyRepository.find({ ...POLICY_FIND_OPTIONS, where: this.scope(), order: { audit: { createdAt: 'DESC' }, id: 'ASC' } }));
   }
 
   async findAllPaginated(paginationDto: PaginationDto): Promise<PaginatedResult<PolicyDto>> {
@@ -119,6 +125,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
   async findLatest(limit: number = 10): Promise<PolicyDto[]> {
     const entities = await this.policyRepository.find({
       ...POLICY_FIND_OPTIONS,
+      where: this.scope(),
       order: {
         audit: {
           createdAt: 'DESC',
@@ -247,6 +254,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
    * nombre del cliente.
    */
   async getDropdownOptions() {
+    const agent = RequestContext.agentScope;
     const policies = await this.policyRepository.createQueryBuilder('policy')
       .leftJoin('policy.client', 'client')
       .leftJoin('client.realPerson', 'realPerson')
@@ -261,6 +269,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
         'legalPerson.id',
         'legalPerson.organizationName',
       ])
+      .where(agent ? 'policy.agent_id = :agent' : 'TRUE', { agent })
       .orderBy('policy.policyNumber', 'ASC')
       .getMany();
 
@@ -488,6 +497,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
 
   /** Todas las cuotas, con los datos de su póliza que muestra el listado de Pagos. */
   async findInstallments() {
+    const agent = RequestContext.agentScope;
     const rows = await this.dataSource.getRepository(PolicyInstallment)
       .createQueryBuilder('installment')
       .innerJoin('installment.policy', 'policy')
@@ -512,6 +522,7 @@ export class PolicyService extends BaseService<Policy, PolicyDto> {
       // Pendiente y con la fecha pasada es vencida, aunque nadie la haya marcado.
       .addSelect(`CASE WHEN installment.status = 'PENDING' AND installment.dueDate < CURRENT_DATE
         THEN 'OVERDUE' ELSE installment.status END`, 'status')
+      .where(agent ? 'policy.agent_id = :agent' : 'TRUE', { agent })
       // Primero lo que falta cobrar, de lo más viejo a lo más nuevo.
       .orderBy(`CASE WHEN installment.status IN ('PAID', 'CANCELLED') THEN 1 ELSE 0 END`, 'ASC')
       .addOrderBy('installment.dueDate', 'ASC')

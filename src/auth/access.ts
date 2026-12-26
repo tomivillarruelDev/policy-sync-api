@@ -33,6 +33,12 @@ const AGENT_ALLOWED = [
   /^GET \/claims\/:id\/details$/,
   /^POST \/(clients|sales|sales\/leads|quotations)$/,
   /^PATCH \/(clients|sales|sales\/leads|quotations)\/:id$/,
+  /^GET \/clients\/birthdays$/,
+  // Cada servicio revisa que el registro sea suyo.
+  /^(GET|POST) \/(notes|tasks|attachments)$/,
+  /^GET \/(tasks\/assignees|attachments\/:id\/file)$/,
+  /^PATCH \/tasks\/:id$/,
+  /^DELETE \/(notes|tasks|attachments)\/:id$/,
 ];
 
 /** `route` es "MÉTODO /ruta/:param", sin el prefijo /api. */

@@ -171,6 +171,106 @@ describe('Roles y permisos (e2e)', () => {
       expect(await list(tokens.agent, '/agents/dropdown')).toMatchObject([{ id: agentId }]);
     });
 
+    describe('expediente', () => {
+      let own: { recordType: string; recordId: string };
+      let foreign: { recordType: string; recordId: string };
+      const query = ({ recordType, recordId }: any) => `recordType=${recordType}&recordId=${recordId}`;
+      const upload = (token: string, record: any, name = 'Póliza Ñandú.pdf', content = 'contenido', extra = {}) => {
+        let req = request(app.getHttpServer()).post('/api/attachments').set('Authorization', `Bearer ${token}`);
+        for (const [key, value] of Object.entries({ ...record, ...extra })) req = req.field(key, String(value));
+        return req.attach('file', Buffer.from(content), { filename: name });
+      };
+
+      beforeAll(async () => {
+        const [[mine], [other]] = await Promise.all(['=', '<>'].map(op =>
+          db.query(`SELECT id FROM policies WHERE agent_id ${op} $1 AND deleted_at IS NULL LIMIT 1`, [agentId])));
+        own = { recordType: 'POLICY', recordId: mine.id };
+        foreign = { recordType: 'POLICY', recordId: other.id };
+      });
+      afterAll(async () => {
+        const ids = [own.recordId, foreign.recordId];
+        for (const table of ['notes', 'tasks', 'attachments']) await db.query(`DELETE FROM ${table} WHERE record_id = ANY($1)`, [ids]);
+        await db.query('DELETE FROM tasks WHERE assigned_to_id = ANY($1)', [Object.values(userIds)]);
+      });
+
+      it('notas: ve las suyas salvo las de la oficina, y sólo borra las propias', async () => {
+        const { body: shared } = await call(admin, 'post', '/notes', { ...own, kind: 'CALL', body: 'Llamé al cliente' }).expect(201);
+        await call(admin, 'post', '/notes', { ...own, kind: 'NOTE', body: 'Reservado', officeOnly: true }).expect(201);
+        const { body: mine } = await call(tokens.agent, 'post', '/notes', { ...own, kind: 'NOTE', body: 'Del agente', officeOnly: true }).expect(201);
+        expect(mine).toMatchObject({ officeOnly: false, createdByName: 'Prueba Roles' });
+        expect((await list(tokens.agent, `/notes?${query(own)}`)).map((n: any) => n.body)).toEqual(['Del agente', 'Llamé al cliente']);
+        expect(await list(admin, `/notes?${query(own)}`)).toHaveLength(3);
+        await call(tokens.agent, 'delete', `/notes/${shared.id}`).expect(403);
+        await call(tokens.agent, 'delete', `/notes/${mine.id}`).expect(200);
+        await call(tokens.agent, 'get', `/notes?${query(foreign)}`).expect(404);
+        await call(tokens.agent, 'post', '/notes', { ...foreign, kind: 'NOTE', body: 'x' }).expect(404);
+        await call(admin, 'get', '/notes').expect(400);
+      });
+
+      it('tareas: se asignan, se completan, y el agente ve sólo las suyas', async () => {
+        const task = { title: 'Pedir fotos', dueDate: '2026-05-10', priority: 'HIGH' };
+        const { body: assigned } = await call(tokens.staff, 'post', '/tasks', { ...task, ...own, assignedToId: userIds.agent }).expect(201);
+        expect(assigned).toMatchObject({ status: 'PENDING', assignedToName: 'Prueba Roles', recordType: 'POLICY', completedAt: null });
+        expect(assigned.recordLabel).toMatch(/^POL-/);
+        const { body: hidden } = await call(admin, 'post', '/tasks', { ...task, ...own }).expect(201);
+        expect(hidden.assignedToId).toBe(adminId);
+
+        expect((await list(tokens.agent, '/tasks')).map((t: any) => t.id)).toEqual([assigned.id]);
+        await call(tokens.agent, 'patch', `/tasks/${hidden.id}`, { status: 'COMPLETED' }).expect(404);
+        const { body: done } = await call(tokens.agent, 'patch', `/tasks/${assigned.id}`, { status: 'COMPLETED', assignedToId: adminId }).expect(200);
+        expect(done).toMatchObject({ status: 'COMPLETED', assignedToId: userIds.agent });
+        expect(done.completedAt).toBeTruthy();
+        expect((await call(admin, 'patch', `/tasks/${assigned.id}`, { status: 'PENDING', assignedToId: adminId }).expect(200)).body)
+          .toMatchObject({ completedAt: null, assignedToId: adminId });
+
+        // Suelta, y sólo para sí mismo.
+        const { body: loose } = await call(tokens.agent, 'post', '/tasks', { ...task, assignedToId: adminId }).expect(201);
+        expect(loose).toMatchObject({ assignedToId: userIds.agent, recordType: null });
+        expect(await list(tokens.agent, '/tasks/assignees')).toMatchObject([{ id: userIds.agent }]);
+        expect((await list(tokens.staff, '/tasks/assignees')).length).toBeGreaterThan(1);
+        await call(tokens.agent, 'post', '/tasks', { ...task, ...foreign }).expect(404);
+      });
+
+      it('archivos: se suben, se bajan iguales y respetan los permisos', async () => {
+        const { body: file } = await upload(tokens.agent, own).expect(201);
+        expect(file).toMatchObject({ fileName: 'Póliza Ñandú.pdf', size: 9 });
+        expect(JSON.stringify(file)).not.toContain('storage');
+        const download = await call(admin, 'get', `/attachments/${file.id}/file`).buffer(true).expect(200);
+        expect(download.body.toString()).toBe('contenido');
+        expect(download.headers['content-disposition']).toContain(encodeURIComponent('Póliza Ñandú.pdf'));
+        expect(download.headers['x-content-type-options']).toBe('nosniff');
+
+        const { body: office } = await upload(admin, own, 'interno.pdf', 'x', { officeOnly: true }).expect(201);
+        expect(await list(tokens.agent, `/attachments?${query(own)}`)).toHaveLength(1);
+        await call(tokens.agent, 'get', `/attachments/${office.id}/file`).expect(404);
+        const { body: other } = await upload(admin, foreign).expect(201);
+        await call(tokens.agent, 'get', `/attachments/${other.id}/file`).expect(404);
+        await call(null, 'get', `/attachments/${file.id}/file`).expect(401);
+        await upload(tokens.agent, foreign).expect(404);
+
+        expect((await upload(admin, own, 'virus.html').expect(400)).body.message).toBe('FILE_TYPE_NOT_ALLOWED');
+        await upload(admin, own, 'grande.pdf', 'x'.repeat(15 * 1024 * 1024 + 1)).expect(413);
+        await call(tokens.agent, 'delete', `/attachments/${file.id}`).expect(200);
+        await call(admin, 'get', `/attachments/${file.id}/file`).expect(404);
+      });
+
+      it('cumpleaños: sólo de sus clientes', async () => {
+        const mine = (await list(tokens.agent, '/clients')).map((c: any) => c.id);
+        let total = 0;
+        for (let month = 1; month <= 12; month++) {
+          const people = await list(tokens.agent, `/clients/birthdays?month=${month}`);
+          for (const person of people) expect(mine).toContain(person.id);
+          total += people.length;
+        }
+        expect(total).toBeGreaterThan(0);
+        const [{ id, d, m, y }] = await db.query(`SELECT c.id, extract(day FROM r.birth_date)::int d, extract(month FROM r.birth_date)::int m, extract(year FROM r.birth_date)::int y
+          FROM clients c JOIN real_people r ON r.id = c.real_person_id WHERE c.deleted_at IS NULL LIMIT 1`);
+        const now = new Date();
+        const year = now.getFullYear() + (m < now.getMonth() + 1 ? 1 : 0);
+        expect((await list(admin, `/clients/birthdays?month=${m}`)).find((c: any) => c.id === id)).toMatchObject({ day: d, turns: year - y });
+      });
+    });
+
     it('no toca pólizas, plata ni reportes', async () => {
       const [policy] = await list(tokens.agent, '/policies');
       const { agent } = tokens;

@@ -98,6 +98,24 @@ export class ClientsService extends BaseService<Client, ClientDto> {
         };
     }
 
+    /** Clientes que cumplen años en ese mes (1 a 12), por día. */
+    async findBirthdays(month: number) {
+        const clients = await super.findAll({ relations: CLIENT_RELATIONS }) as unknown as Client[];
+        // La edad es la del próximo: en diciembre, enero es del año que viene.
+        const today = new Date();
+        const year = today.getFullYear() + (month < today.getMonth() + 1 ? 1 : 0);
+        return clients
+            .filter(client => client.realPerson?.birthDate)
+            .map(client => {
+                // Columna `date`: llega como texto AAAA-MM-DD.
+                const [birthYear, birthMonth, day] = String(client.realPerson.birthDate).split('-').map(Number);
+                const { id, name, account, phone } = this.toDto(client);
+                return { id, name, account, phone, month: birthMonth, day, turns: year - birthYear };
+            })
+            .filter(client => client.month === month)
+            .sort((a, b) => a.day - b.day || a.name.localeCompare(b.name));
+    }
+
     // --- FIND ONE (Override) ---
     async findOne(id: string): Promise<ClientDto> {
         const entity = await super.findOne(id, {

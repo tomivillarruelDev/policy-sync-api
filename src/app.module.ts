@@ -29,6 +29,7 @@ import { CashFlowsModule } from './modules/cash-flow/cash-flow.module';
 import { QuotationsModule } from './modules/quotations/quotations.module';
 import { SalesModule } from './modules/sales/sales.module';
 import { SettingModule } from './modules/setting/setting.module';
+import { RecordsModule } from './modules/records/records.module';
 import { ReportsModule } from './modules/reports/reports.module';
 
 import { AgencyModule } from './modules/agency/agency.module';
@@ -76,6 +77,7 @@ import { ContractModule } from './modules/contract/contract.module';
     SalesModule,
     SettingModule,
     ReportsModule,
+    RecordsModule,
     AgencyModule,
     AccountGroupModule,
     ContractModule,
